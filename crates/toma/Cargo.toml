@@ -12,4 +12,12 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
+crossterm.workspace = true
+ratatui.workspace = true
 toma-core.workspace = true
+unicode-width.workspace = true
+
+[dev-dependencies]
+portable-pty.workspace = true
+tempfile.workspace = true
+vt100.workspace = true

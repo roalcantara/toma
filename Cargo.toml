@@ -11,7 +11,13 @@ publish = false
 
 [workspace.dependencies]
 clap = { version = "4", features = ["derive"] }
+crossterm = { version = "0.29", features = ["event-stream", "use-dev-tty"] }
+portable-pty = "0.9"
+ratatui = "0.30"
+tempfile = "3"
 toma-core = { path = "crates/toma-core" }
+unicode-width = "0.2"
+vt100 = "0.18"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
