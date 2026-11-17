@@ -1,0 +1,290 @@
+amends "package://github.com/jdx/hk/releases/download/v2.0.1/hk@2.0.1#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.0.1/hk@2.0.1#/Builtins.pkl"
+
+min_hk_version = "2.0.1"
+
+exclude = List("target", ".git", "tmp")
+display_skip_reasons = List()
+terminal_progress = false
+fail_fast = false
+
+local binary_excludes = List(
+    "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp", "*.ico",
+    "*.woff", "*.woff2", "*.ttf", "*.eot", "*.pdf", "*.zip"
+)
+
+// The GitHub token mise resolves, for a tool that reads PINACT_GITHUB_TOKEN (see the pinact step).
+local pinact_token = #"PINACT_GITHUB_TOKEN="${PINACT_GITHUB_TOKEN:-${GITHUB_TOKEN:-$(mise token github --raw 2>/dev/null)}}" "#
+
+// Fixtures and snapshots are authored or recorded byte for byte: one owner each, never a formatter.
+local generated = List("crates/toma/tests/fixtures/**/*", "crates/toma/src/ui/snapshots/**/*", ".mise/**/*")
+
+// Rust sources and the manifests that decide what they compile against.
+local rust_inputs = List("**/*.rs", "**/Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "clippy.toml")
+
+local structure_steps = new Mapping<String, Step> {
+  // toma-core is the pure domain and must never depend on terminal, async runtime, or UI crates.
+  ["core-purity"] = new Step {
+    glob = List("crates/toma-core/Cargo.toml")
+    shell = "bash -o pipefail -c"
+    check = """
+      status=0
+      for manifest in {{files}}; do
+        [[ -f "$manifest" ]] || continue
+        root=$(cd "$(dirname "$manifest")/../.." && pwd)
+        if ! tree=$(mise exec -- cargo tree --offline --manifest-path "$root/Cargo.toml" -p toma-core --edges normal --prefix none --format '{p}' 2>&1); then
+          echo "$tree"
+          status=1
+          continue
+        fi
+        bad=$(printf '%s\\n' "$tree" | awk '{print $1}' | grep -E '^(ratatui([-_].*)?|crossterm([-_].*)?|tokio([-_].*)?|tui-textarea([-_].*)?|toma)$' | sort -u || true)
+        if [[ -n "$bad" ]]; then
+          echo "toma-core must not depend on terminal, UI, or runtime crates, but reaches:"
+          printf '    %s\\n' $bad
+          echo "    -> move the UI or runtime code into toma"
+          status=1
+        fi
+      done
+      exit $status
+      """
+    tests {
+      ["accepts a pure core"] {
+        run = "check"
+        files = List("{{tmp}}/crates/toma-core/Cargo.toml")
+        write {
+          ["{{tmp}}/Cargo.toml"] = """
+            [workspace]
+            resolver = "3"
+            members = ["crates/*"]
+            """
+          ["{{tmp}}/crates/toma-core/Cargo.toml"] = """
+            [package]
+            name = "toma-core"
+            version = "0.1.0"
+            edition = "2024"
+            """
+          ["{{tmp}}/crates/toma-core/src/lib.rs"] = ""
+          ["{{tmp}}/crates/crossterm/Cargo.toml"] = """
+            [package]
+            name = "crossterm"
+            version = "0.1.0"
+            edition = "2024"
+            """
+          ["{{tmp}}/crates/crossterm/src/lib.rs"] = ""
+        }
+        expect { code = 0 }
+      }
+      ["rejects a direct crossterm dependency"] {
+        run = "check"
+        files = List("{{tmp}}/crates/toma-core/Cargo.toml")
+        write {
+          ["{{tmp}}/Cargo.toml"] = """
+            [workspace]
+            resolver = "3"
+            members = ["crates/*"]
+            """
+          ["{{tmp}}/crates/toma-core/Cargo.toml"] = """
+            [package]
+            name = "toma-core"
+            version = "0.1.0"
+            edition = "2024"
+
+            [dependencies]
+            crossterm = { path = "../crossterm" }
+            """
+          ["{{tmp}}/crates/toma-core/src/lib.rs"] = ""
+          ["{{tmp}}/crates/crossterm/Cargo.toml"] = """
+            [package]
+            name = "crossterm"
+            version = "0.1.0"
+            edition = "2024"
+            """
+          ["{{tmp}}/crates/crossterm/src/lib.rs"] = ""
+        }
+        expect {
+          code = 1
+          stdout = "toma-core must not depend on terminal, UI, or runtime crates"
+        }
+      }
+    }
+  }
+}
+
+local baseline_steps = new Mapping<String, Step> {
+    ...structure_steps
+    ["newlines"] = (Builtins.newlines) {
+        // One owner, the generator: the todo CLI writes TODO.md without a trailing newline, and
+        // fixing it by hand only holds until the CLI next writes it.
+        exclude = binary_excludes + generated + List("TODO.md")
+    }
+    ["trailing-whitespace"] = (Builtins.trailing_whitespace) {
+        exclude = binary_excludes + generated
+    }
+    ["merge-conflict"] = Builtins.check_merge_conflict
+    ["mixed-line-ending"] = (Builtins.mixed_line_ending) {
+        exclude = generated
+    }
+    ["large-files"] = Builtins.check_added_large_files
+
+    ["private-key"] = Builtins.detect_private_key
+    ["gitleaks"] = (Builtins.gitleaks) {
+        shell = "bash -o pipefail -c"
+        check = #"""
+            gitleaks=$(mise which gitleaks); config=$PWD/.gitleaks.toml
+            dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
+            printf '%s\0' {{files}} | tar --null -cf - -T - | tar -xf - -C "$dir"
+            cd "$dir" && "$gitleaks" dir --config "$config" --redact --no-banner --log-level error .
+            """#
+        exclude = binary_excludes
+    }
+
+    ["pkl"] = Builtins.pkl
+    ["mise"] = Builtins.mise
+    ["dprint"] = Builtins.dprint
+    ["shellcheck"] = Builtins.shellcheck
+    ["actionlint"] {
+        glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml")
+        check = "mise exec -- jactionlint {{files}}"
+    }
+    ["pinact"] = (Builtins.pinact) {
+        check_diff = pinact_token + "mise exec -- pinact run --verify-comment --check {{files}}"
+        fix = pinact_token + "mise exec -- pinact run --verify-comment {{files}}"
+    }
+    ["typos"] = (Builtins.typos) {
+        exclude = binary_excludes + generated + List("*.lock")
+    }
+    ["docs"] = (Builtins.mdschema) {
+        glob = List("README.md")
+    }
+    ["paths"] {
+        check = "mise exec -- ls-lint"
+    }
+    ["branch"] {
+        check = "mise exec -- cchk --branch"
+    }
+
+    // Rust: formatter, compiler, linter. The compiler and clippy see the whole workspace,
+    // because a change to one crate can break another.
+    ["rustfmt"] = (Builtins.cargo_fmt) {
+        check = "mise exec -- cargo fmt -- --check"
+        fix = "mise exec -- cargo fmt"
+    }
+    ["taplo"] {
+        glob = List("**/*.toml")
+        check = "mise exec -- taplo fmt --check {{files}}"
+        fix = "mise exec -- taplo fmt {{files}}"
+    }
+    ["tombi"] {
+        glob = List("**/*.toml")
+        exclude = List("crates/toma/tests/fixtures/**/*", ".mise/**/*")
+        check = "mise exec -- tombi lint --error-on-warnings --quiet {{files}}"
+    }
+    ["cargo-check"] {
+        glob = rust_inputs
+        check = "mise exec -- cargo check --workspace --all-targets --locked"
+    }
+    ["clippy"] {
+        glob = rust_inputs
+        check = "mise exec -- cargo clippy --workspace --all-targets --locked -- -D warnings"
+    }
+    ["machete"] {
+        glob = List("**/Cargo.toml")
+        check = "mise exec -- cargo machete"
+    }
+    ["dupes"] {
+        glob = List("**/*.rs")
+        check = "mise exec -- jscpd"
+    }
+    // Layout guard: a new top-level folder is a deliberate architectural decision.
+    ["root-layout"] {
+        check = #"extra=$(git ls-files | cut -s -d/ -f1 | sort -u | grep -v -x -E '\.agents|\.claude|crates|docs' || true); [ -z "$extra" ] || { echo "unexpected top-level folder (README, Project Structure): $extra"; exit 1; }"#
+    }
+}
+
+local push_steps = new Mapping<String, Step> {
+    ["test"] {
+        check = "mise exec -- cargo nextest run --workspace --locked"
+    }
+    ["build"] {
+        check = "mise exec -- cargo build --workspace --release --locked"
+    }
+}
+
+local candidate_steps = new Mapping<String, Step> {
+    ...(push_steps) {
+        ["test"] { profiles = List("candidate") }
+        ["build"] { profiles = List("candidate") }
+    }
+    ["rustdoc"] {
+        check = "RUSTDOCFLAGS='-D warnings' mise exec -- cargo doc --workspace --no-deps --locked"
+        profiles = List("candidate")
+    }
+    ["coverage"] {
+        check = "mise exec -- cargo llvm-cov nextest --workspace --locked --summary-only"
+        profiles = List("candidate")
+    }
+}
+
+local release_steps = new Mapping<String, Step> {
+    ["gitleaks-release"] {
+        profiles = List("release")
+        check = "mise exec -- gitleaks git --redact --no-banner --config=.gitleaks.toml"
+    }
+    ["cargo-deny"] {
+        profiles = List("release")
+        check = "mise exec -- cargo deny check"
+    }
+    ["zizmor"] = (Builtins.zizmor) {
+        profiles = List("release")
+    }
+}
+
+local precommit_steps = new Mapping<String, Step> {
+    ...(baseline_steps) {
+        ["gitleaks"] = (Builtins.gitleaks) {
+            check = "mise exec -- gitleaks git --pre-commit --redact --staged --verbose --no-banner --log-level error"
+        }
+    }
+}
+
+local all_steps = new Mapping<String, Step> {
+    ...baseline_steps
+    ...candidate_steps
+    ...release_steps
+}
+
+local commit_message_steps = new Mapping<String, Step> {
+    ["conventional-commit"] {
+        check = #"""
+            {% raw %}
+            f="{% endraw %}{{commit_msg_file}}{% raw %}"
+            case "$(grep -v '^#' "$f" | sed -e '/./,$!d' | head -1)" in
+                Merge\ *|Revert\ *|Reapply\ *|fixup!\ *|squash!\ *|amend!\ *) exit 0 ;;
+            esac
+            mise exec -- quick-commitlint --config .quick-commitlint.json "$f"
+            {% endraw %}
+            """#
+    }
+}
+
+hooks {
+    ["pre-commit"] {
+        fix = true
+        stash = "git"
+        steps = precommit_steps
+    }
+    ["commit-msg"] {
+        steps = commit_message_steps
+    }
+    ["pre-push"] {
+        steps = push_steps
+    }
+    ["fix"] {
+        fix = true
+        steps = baseline_steps
+    }
+    ["check"] {
+        report = "mkdir -p tmp && printf '%s' \"$HK_REPORT_JSON\" > tmp/hk-report.json"
+        steps = all_steps
+    }
+}

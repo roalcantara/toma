@@ -1,0 +1,15 @@
+[package]
+name = "toma"
+description = "Turn plain English into an editable shell command inline at the prompt."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+toma-core.workspace = true

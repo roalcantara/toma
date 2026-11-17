@@ -1,0 +1,123 @@
+# toma
+
+## Project Name and Description
+
+`toma` (*"toma aí — your command"*) is a standalone Rust tool that turns plain English into an editable shell command,
+inline at your zsh prompt. Press `⌃X⌃X`, describe what you want, stream the answer below the request, cycle or refine
+alternatives with `Tab`, and seal the command onto your shell line with `Enter` without ever executing model output.
+
+## Technology Stack
+
+- Rust 1.99+ (edition 2024), Cargo workspace (`toma-core` + `toma`)
+- Ratatouille inline viewport + Crossterm on Tokio
+- Clap for CLI, serde + toml + serde_json for configuration and streaming events
+- mise for tool versions and tasks; hk for git hooks and quality gates
+
+## Project Architecture
+
+| Crate / folder     | Role                                                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------- |
+| `crates/toma-core` | Pure domain: session state machine, prompt builder, candidate clean-up, risky check, settings |
+| `crates/toma`      | CLI, config, backends (`omp-json`, `lines`), inline UI, zsh hook and hand-off                 |
+
+`toma-core` never depends on `ratatui`, `crossterm`, `tokio`, `tui-textarea`, or `toma`; the `core-purity` hk step
+enforces it. See [CONTEXT.md](CONTEXT.md) for the vocabulary and [docs/adr](docs/adr) for architectural decisions.
+
+## Getting Started
+
+**Install from source.**
+
+```bash
+cargo install --locked --path crates/toma
+```
+
+Add the hook to `~/.zshrc`:
+
+```zsh
+eval "$(toma init zsh)"
+```
+
+**Keys (defaults, all configurable).**
+
+| Key          | Action                                                       |
+| ------------ | ------------------------------------------------------------ |
+| `⌃X⌃X`       | Enter ask mode on the current prompt line                    |
+| `Enter`      | Ask (when empty), seal shown command, or retry on error      |
+| `Tab`        | Ask, cycle to next alternative, refine if edited, or retry   |
+| `Shift-Tab`  | Previous alternative                                         |
+| `⌃T`         | Cycle role (keeps model)                                     |
+| `⌃P`         | Cycle model (keeps role)                                     |
+| `Esc` / `⌃C` | Cancel running ask and restore the request on the shell line |
+
+**Backends.**
+
+Configured in `~/.config/toma/config.toml` (or `$TOMA_CONFIG`). A built-in `omp` entry (`format = "omp-json"`) works
+with no config file. Any command-line model tool can be added with `format = "lines"`:
+
+```toml
+backend = "omp"
+
+[backends.omp]
+format = "omp-json"
+
+[backends.llm]
+format = "lines"
+command = ["llm", "-m", "{model}", "-s", "{system}", "{user}"]
+models = ["gpt-6-luna", "claude-haiku-4-5"]
+roles = ["default"]
+```
+
+**Privacy — what leaves the machine.**
+
+What leaves the machine per ask: the request, the previous alternative when refining, the OS, the shell, the current
+directory path, its top-level entry names (≤ 40) and the git branch. No file contents, history or environment.
+
+## Project Structure
+
+Two tracked folders at the root (`crates/` and `docs/`); the `root-layout` hk step rejects unexpected top-level folders.
+
+```text
+crates/
+  toma-core/   pure domain logic (no terminal, async runtime, or UI dependencies)
+  toma/        binary, config, backends, inline UI, shell hook and hand-off
+docs/
+  adr/         architecture decision records
+```
+
+## Key Features
+
+- Inline ask mode at the prompt (`⇒ ` replaces the input line; `❯ ` streams below it).
+- Backend-agnostic configuration: rich streaming via `omp-json`, or any CLI model tool via `lines`.
+- Independent role and model selection remembered within the shell session.
+- Up to 5 single-line alternatives with Tab cycling and refinement.
+- Risky-command warning styling; model output is never executed and requests are never written to shell history.
+
+## Development Workflow
+
+| Command          | Does                                                     |
+| ---------------- | -------------------------------------------------------- |
+| `mise run setup` | Install tools, fetch crates, and install git hooks       |
+| `mise run gate`  | Run all quality gates in order (`--fast` for inner loop) |
+| `hk check --all` | Run all baseline repository checks                       |
+
+## Coding Standards
+
+- Follow [AGENTS.md](AGENTS.md) and [CONTEXT.md](CONTEXT.md).
+- `unsafe_code = "forbid"`, clippy `pedantic` with `-D warnings`, no `unwrap`/`expect`/`print_*` in production code.
+- One concept per file, `module.rs` + `module/` (no `mod.rs`).
+
+## Testing
+
+```bash
+cargo nextest run --workspace --locked
+cargo test --doc --workspace --locked
+```
+
+## Contributing
+
+Every change must pass `mise run gate` and follow Conventional Commits with a sentence-case subject (≤ 72 characters).
+Pending roadmap items live in [TODO.md](TODO.md).
+
+## License
+
+[MIT](LICENSE).

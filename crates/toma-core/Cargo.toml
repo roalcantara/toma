@@ -1,0 +1,11 @@
+[package]
+name = "toma-core"
+description = "Pure domain logic for toma: session state machine, prompt builder, candidate clean-up, risky check, and backend settings."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
