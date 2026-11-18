@@ -1,5 +1,6 @@
 //! `toma` library modules exposed for integration testing.
 
+pub mod backend;
 pub mod cli;
 pub mod config;
 pub mod context;

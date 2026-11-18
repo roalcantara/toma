@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "${1:-}" == "config" && "${2:-}" == "get" ]]; then
+  key="${3:-}"
+  dir="${TOMA_STUB_CONFIG_DIR:?TOMA_STUB_CONFIG_DIR must be set}"
+  file="$dir/$key.json"
+  if [[ -f "$file" ]]; then
+    cat "$file"
+    exit 0
+  fi
+  echo "unknown config key: $key" >&2
+  exit 1
+fi
+
+echo "unsupported stub invocation: $*" >&2
+exit 2
