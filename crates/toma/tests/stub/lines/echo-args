@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+for arg in "$@"; do
+  printf 'ARG:%s\n' "$arg"
+done

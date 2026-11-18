@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+sleep 60 &
+grandchild=$!
+if [[ -n "${TOMA_STUB_PID_FILE:-}" ]]; then
+  printf '%s %s\n' "$$" "$grandchild" >"$TOMA_STUB_PID_FILE"
+fi
+printf 'started\n'
+wait "$grandchild"
