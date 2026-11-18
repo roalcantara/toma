@@ -1,0 +1,315 @@
+//! Ratatui rendering for every ask state and scrollback summary formatting.
+
+use ratatui::Frame;
+use ratatui::layout::{Position, Rect};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Paragraph;
+use toma_core::session::{Phase, Session, Stats};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+
+use crate::config::Styles;
+use crate::ui::spinner;
+
+const GHOST_PREFIX: &str = "❯ ";
+
+/// Snapshot of UI state drawn onto the 2-line inline viewport.
+#[derive(Debug)]
+pub struct View<'a> {
+    /// Active session state machine.
+    pub session: &'a Session,
+    /// Single-line display text for the request editor.
+    pub request_display: &'a str,
+    /// Display column of the editor cursor within `request_display`.
+    pub cursor_col: usize,
+    /// Prompt symbol prefix (default `"⇒ "`).
+    pub symbol: &'a str,
+    /// Current spinner tick index.
+    pub spinner_tick: usize,
+    /// Visual styles from configuration.
+    pub styles: &'a Styles,
+    /// Whether the currently shown candidate is risky.
+    pub risky: bool,
+}
+
+/// Render the 2-line ask viewport into `frame`.
+pub fn render(frame: &mut Frame, view: &View<'_>) {
+    let area = frame.area();
+    if area.height == 0 || area.width == 0 {
+        return;
+    }
+
+    render_request_line(frame, Rect::new(area.x, area.y, area.width, 1), view);
+
+    if area.height >= 2 {
+        render_answer_line(frame, Rect::new(area.x, area.y + 1, area.width, 1), view);
+    }
+}
+
+fn render_request_line(frame: &mut Frame, area: Rect, view: &View<'_>) {
+    let width = usize::from(area.width);
+    let left_full = format!("{}{}", view.symbol, view.request_display);
+    let left_w = left_full.width();
+
+    let sel = view.session.selection();
+    let status_full = format!("ask · {} · [{}]", sel.model, sel.role);
+    let status_w = status_full.width();
+
+    let line = if left_w + 2 + status_w <= width {
+        let gap = width - left_w - status_w;
+        Line::from(vec![
+            Span::raw(left_full),
+            Span::raw(" ".repeat(gap)),
+            Span::styled(status_full, view.styles.status),
+        ])
+    } else if width > left_w + 2 {
+        let avail_status = width - left_w - 1;
+        let truncated_status = truncate_with_ellipsis(&status_full, avail_status);
+        let gap = width.saturating_sub(left_w + truncated_status.width());
+        Line::from(vec![
+            Span::raw(left_full),
+            Span::raw(" ".repeat(gap)),
+            Span::styled(truncated_status, view.styles.status),
+        ])
+    } else {
+        Line::from(Span::raw(truncate_with_ellipsis(&left_full, width)))
+    };
+
+    frame.render_widget(Paragraph::new(line), area);
+
+    let max_offset = usize::from(area.width.saturating_sub(1));
+    let offset = (view.symbol.width() + view.cursor_col).min(max_offset);
+    let cursor_x = area.x.saturating_add(u16::try_from(offset).unwrap_or(u16::MAX));
+    frame.set_cursor_position(Position::new(cursor_x, area.y));
+}
+
+fn render_answer_line(frame: &mut Frame, area: Rect, view: &View<'_>) {
+    let width = usize::from(area.width);
+    let sel = view.session.selection();
+
+    match view.session.phase() {
+        Phase::Editing => {}
+        Phase::Asking { .. } => {
+            let model = view.session.answering_model().unwrap_or(sel.model.as_str());
+            let glyph = spinner::frame(view.spinner_tick);
+            let stream = collapse_whitespace(view.session.streamed());
+            let raw = if stream.is_empty() {
+                format!("{GHOST_PREFIX}{glyph} {model}")
+            } else {
+                format!("{GHOST_PREFIX}{glyph} {model} · {stream}")
+            };
+            let text = truncate_with_ellipsis(&raw, width);
+            frame.render_widget(Paragraph::new(Span::styled(text, view.styles.ghost)), area);
+        }
+        Phase::Answered { candidates, index, .. } => {
+            let cmd = candidates.get(*index).map_or("", String::as_str);
+            let counter = format!("  [{}/{}]", index + 1, candidates.len());
+            let prefix_w = GHOST_PREFIX.width();
+            let counter_w = counter.width();
+            let style = if view.risky {
+                view.styles.warn
+            } else {
+                view.styles.ghost
+            };
+
+            let line_text = if prefix_w + cmd.width() + counter_w <= width {
+                format!("{GHOST_PREFIX}{cmd}{counter}")
+            } else if width > prefix_w + counter_w + 1 {
+                let avail = width - prefix_w - counter_w;
+                let truncated_cmd = truncate_with_ellipsis(cmd, avail);
+                format!("{GHOST_PREFIX}{truncated_cmd}{counter}")
+            } else {
+                truncate_with_ellipsis(&format!("{GHOST_PREFIX}{cmd}"), width)
+            };
+            frame.render_widget(Paragraph::new(Span::styled(line_text, style)), area);
+        }
+        Phase::Failed { message, .. } => {
+            let model = view.session.answering_model().unwrap_or(sel.model.as_str());
+            let raw = format!("{GHOST_PREFIX}{model}: {message} · Tab to retry");
+            let text = truncate_with_ellipsis(&raw, width);
+            frame.render_widget(Paragraph::new(Span::styled(text, view.styles.error)), area);
+        }
+    }
+}
+
+fn collapse_whitespace(input: &str) -> String {
+    input.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn truncate_with_ellipsis(input: &str, max_width: usize) -> String {
+    if input.width() <= max_width {
+        return input.to_owned();
+    }
+    if max_width == 0 {
+        return String::new();
+    }
+    if max_width == 1 {
+        return "…".to_owned();
+    }
+    let target = max_width - 1;
+    let mut out = String::new();
+    let mut used = 0usize;
+    for c in input.chars() {
+        let w = c.width().unwrap_or(0);
+        if used + w > target {
+            break;
+        }
+        out.push(c);
+        used += w;
+    }
+    out.push('…');
+    out
+}
+
+/// Format the sealed scrollback line:
+/// `⇒ <request> ✓ <provider/model> · <n> tok · $<cost> · <s>s`.
+#[must_use]
+pub fn format_sealed(symbol: &str, request: &str, stats: Option<&Stats>, fallback_model: &str) -> String {
+    let model = stats.map_or(fallback_model, |s| s.model.as_str());
+    let tokens = stats
+        .and_then(|s| s.tokens)
+        .map_or_else(|| "–".to_owned(), |n| n.to_string());
+    let cost = stats
+        .and_then(|s| s.cost)
+        .map_or_else(|| "–".to_owned(), |c| format!("{c:.4}"));
+    let seconds = stats.map_or(0.0, |s| s.seconds);
+    format!("{symbol}{request} ✓ {model} · {tokens} tok · ${cost} · {seconds:.1}s")
+}
+
+/// Format the cancelled scrollback line: `⇒ <request> ✗ cancelled`.
+#[must_use]
+pub fn format_cancelled(symbol: &str, request: &str) -> String {
+    format!("{symbol}{request} ✗ cancelled")
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use toma_core::selection::{Model, Role, Selection};
+    use toma_core::session::{BackendEvent, Input, Session};
+
+    use crate::config::Styles;
+
+    use super::{View, render};
+
+    fn sample_session(req: &str) -> Session {
+        let roles = ["smol", "default", "slow"].into_iter().map(Role::new).collect();
+        let models = ["deepseek/deepseek-v4-flash", "openai/gpt-5"]
+            .into_iter()
+            .map(Model::new)
+            .collect();
+        let sel = Selection {
+            roles,
+            models,
+            role: Role::new("smol"),
+            model: Model::new("deepseek/deepseek-v4-flash"),
+        };
+        Session::new(req, sel)
+    }
+
+    fn draw_session(width: u16, session: &Session, risky: bool) -> (String, ratatui::buffer::Buffer) {
+        let styles = Styles::default();
+        let view = View {
+            session,
+            request_display: session.request(),
+            cursor_col: session.request().len(),
+            symbol: "⇒ ",
+            spinner_tick: 0,
+            styles: &styles,
+            risky,
+        };
+        let backend = TestBackend::new(width, 2);
+        let mut terminal = Terminal::new(backend).expect("test terminal");
+        terminal.draw(|frame| render(frame, &view)).expect("draw");
+        let buf = terminal.backend().buffer().clone();
+        let mut lines = Vec::new();
+        for y in 0..2 {
+            let mut row = String::new();
+            for x in 0..width {
+                row.push_str(buf[(x, y)].symbol());
+            }
+            lines.push(row.trim_end().to_owned());
+        }
+        (lines.join("\n"), buf)
+    }
+
+    #[test]
+    fn state_1_editing() {
+        let s = sample_session("show the 5 biggest files");
+        let (out, _) = draw_session(80, &s, false);
+        assert!(out.contains("ask · deepseek/deepseek-v4-flash · [smol]"));
+        insta::assert_snapshot!(out);
+    }
+
+    #[test]
+    fn state_2_asking_with_stream() {
+        let mut s = sample_session("show the 5 biggest files");
+        let _ = s.on_input(Input::Enter);
+        s.on_backend(
+            1,
+            BackendEvent::Answering {
+                model: "deepseek/deepseek-v4-flash".to_owned(),
+            },
+        );
+        s.on_backend(1, BackendEvent::Delta("du -sh config/* | sort".to_owned()));
+        let (out, _) = draw_session(80, &s, false);
+        insta::assert_snapshot!(out);
+    }
+
+    #[test]
+    fn state_3_answer_counter() {
+        let mut s = sample_session("show the 5 biggest files");
+        let _ = s.on_input(Input::Enter);
+        s.on_backend(
+            1,
+            BackendEvent::Candidates(vec![
+                "du -sh config/* | sort -hr | head -n 5".to_owned(),
+                "cmd2".to_owned(),
+                "cmd3".to_owned(),
+                "cmd4".to_owned(),
+                "cmd5".to_owned(),
+            ]),
+        );
+        let (out, _) = draw_session(80, &s, false);
+        assert!(out.contains("[1/5]"));
+        insta::assert_snapshot!(out);
+    }
+
+    #[test]
+    fn state_3_risky_answer() {
+        let mut s = sample_session("delete build dir");
+        let _ = s.on_input(Input::Enter);
+        s.on_backend(1, BackendEvent::Candidates(vec!["rm -rf build".to_owned()]));
+        let (out, buf) = draw_session(80, &s, true);
+        assert_eq!(buf[(0, 1)].style().fg, Styles::default().warn.fg);
+        insta::assert_snapshot!(out);
+    }
+
+    #[test]
+    fn state_8_error() {
+        let mut s = sample_session("show the 5 biggest files");
+        let _ = s.on_input(Input::Enter);
+        s.on_backend(1, BackendEvent::Failed("429 usage limit".to_owned()));
+        let (out, buf) = draw_session(80, &s, false);
+        assert_eq!(buf[(0, 1)].style().fg, Styles::default().error.fg);
+        insta::assert_snapshot!(out);
+    }
+
+    #[test]
+    fn state_9_role_changed() {
+        let mut s = sample_session("show the 5 biggest files");
+        let _ = s.on_input(Input::RoleKey);
+        let (out, _) = draw_session(80, &s, false);
+        assert!(out.contains("[default]"));
+        insta::assert_snapshot!(out);
+    }
+
+    #[test]
+    fn narrow_terminal_truncates_status() {
+        let s = sample_session("list files");
+        let (out, _) = draw_session(30, &s, false);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 1, "status must truncate, never wrap to line 2: {out:?}");
+        insta::assert_snapshot!(out);
+    }
+}

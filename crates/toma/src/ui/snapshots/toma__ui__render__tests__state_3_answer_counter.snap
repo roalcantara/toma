@@ -1,0 +1,6 @@
+---
+source: crates/toma/src/ui/render.rs
+expression: out
+---
+⇒ show the 5 biggest files             ask · deepseek/deepseek-v4-flash · [smol]
+❯ du -sh config/* | sort -hr | head -n 5  [1/5]

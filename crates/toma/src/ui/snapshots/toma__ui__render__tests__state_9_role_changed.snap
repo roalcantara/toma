@@ -1,0 +1,5 @@
+---
+source: crates/toma/src/ui/render.rs
+expression: out
+---
+⇒ show the 5 biggest files          ask · deepseek/deepseek-v4-flash · [default]
