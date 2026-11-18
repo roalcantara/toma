@@ -123,17 +123,19 @@ fn e2e_enter_seals_typed_line() {
 }
 
 #[test]
-fn e2e_escape_returns_request() {
+fn e2e_escape_restores_the_line_from_before() {
     let zsh = ZshPty::spawn(&[("TOMA_BACKEND", "none")]);
 
+    zsh.send_str("before");
+    see(&zsh, "TOMA_PROMPT> before");
     zsh.send_bytes(b"\x18\x18");
     zsh.wait_for_screen("⇒", Duration::from_secs(5));
-    zsh.send_str("hello");
-    zsh.wait_for_screen("⇒ hello", Duration::from_secs(5));
+    zsh.send_str(" hello");
+    zsh.wait_for_screen("⇒ before hello", Duration::from_secs(5));
     zsh.send_bytes(b"\x1b");
 
     zsh.wait_until_absent("⇒", Duration::from_secs(5));
-    assert_eq!(zsh.dump_buffer(), "hello");
+    assert_eq!(zsh.dump_buffer(), "before");
 
     assert_cooked(&zsh);
 }
@@ -264,8 +266,9 @@ fn state_7_escape_cancels_stream() {
     let pids = procs::read_stub_pids(&env.pid_path);
 
     zsh.send_bytes(b"\x1b");
-    see(&zsh, "⇒ cancel me now ✗ cancelled\nTOMA_PROMPT> cancel me now");
-    assert_eq!(zsh.dump_buffer(), "cancel me now");
+    // The request stays in scrollback; the shell line goes back to what it was (empty).
+    see(&zsh, "⇒ cancel me now ✗ cancelled\nTOMA_PROMPT>");
+    assert_eq!(zsh.dump_buffer(), "");
     procs::assert_all_exit(&pids, Duration::from_secs(2));
 }
 
@@ -377,7 +380,9 @@ fn trace_logs_both_sides_when_toma_log_is_set() {
     zsh.send_bytes(b"\r");
     see(&zsh, "[1/3]");
     zsh.send_bytes(b"\x1b");
-    see(&zsh, "✗ cancelled\nTOMA_PROMPT>");
+    // That ask was answered, so the cancelled line goes on with what it spent.
+    see(&zsh, "✗ cancelled · fake/fast");
+    see(&zsh, "s\nTOMA_PROMPT>");
 
     let trace = fs::read_to_string(&log).expect("read trace");
     for needle in [
@@ -388,9 +393,9 @@ fn trace_logs_both_sides_when_toma_log_is_set() {
         "ask gen=1 role=smol model=fake/fast",
         "backend gen=1",
         "key Esc",
-        "exit outcome=Cancelled buffer=\"traced request\"",
+        "exit outcome=Cancelled buffer=\"\"",
         "toma exited rc=0",
-        "widget end buffer='traced request'",
+        "widget end buffer=''",
     ] {
         assert!(trace.contains(needle), "trace lacks {needle:?}:\n{trace}");
     }
@@ -414,4 +419,16 @@ fn sealed_line_carries_the_backend_stats() {
         !sealed.ends_with("· 0.0s"),
         "seconds must come from the backend's stats: {sealed}"
     );
+}
+
+#[test]
+fn cancel_after_an_answer_shows_what_was_spent() {
+    let (_env, zsh) = ask_with("timed", "timed request", b"\t");
+    see(&zsh, "[1/1]");
+    std::thread::sleep(Duration::from_millis(200));
+    zsh.send_bytes(b"\x1b");
+
+    see(&zsh, "⇒ timed request ✗ cancelled · fake/fast · – tok · $– · ");
+    see(&zsh, "s\nTOMA_PROMPT>");
+    assert_eq!(zsh.dump_buffer(), "");
 }

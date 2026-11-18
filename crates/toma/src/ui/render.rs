@@ -199,25 +199,63 @@ fn truncate_with_ellipsis(input: &str, max_width: usize) -> String {
     out
 }
 
-/// Format the sealed scrollback line:
-/// `⇒ <request> ✓ <provider/model> · <n> tok · $<cost> · <s>s`.
-#[must_use]
-pub fn format_sealed(symbol: &str, request: &str, stats: Option<&Stats>, fallback_model: &str) -> String {
-    let model = stats.map_or(fallback_model, |s| s.model.as_str());
-    let tokens = stats
-        .and_then(|s| s.tokens)
-        .map_or_else(|| "–".to_owned(), |n| n.to_string());
-    let cost = stats
-        .and_then(|s| s.cost)
-        .map_or_else(|| "–".to_owned(), |c| format!("{c:.4}"));
-    let seconds = stats.map_or(0.0, |s| s.seconds);
-    format!("{symbol}{request} ✓ {model} · {tokens} tok · ${cost} · {seconds:.1}s")
+/// What one toma session spent across all its asks, refinements and retries included.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Spent {
+    /// Asks whose stats arrived.
+    pub asks: u32,
+    /// Model that answered the latest of them.
+    pub model: Option<String>,
+    /// Summed tokens, when any ask reported them.
+    pub tokens: Option<u64>,
+    /// Summed USD cost, when any ask reported it.
+    pub cost: Option<f64>,
+    /// Summed seconds the asks took.
+    pub seconds: f64,
 }
 
-/// Format the cancelled scrollback line: `⇒ <request> ✗ cancelled`.
+impl Spent {
+    /// Add one ask's stats.
+    pub fn add(&mut self, stats: &Stats) {
+        self.asks += 1;
+        self.model = Some(stats.model.clone());
+        if let Some(tokens) = stats.tokens {
+            self.tokens = Some(self.tokens.unwrap_or(0) + tokens);
+        }
+        if let Some(cost) = stats.cost {
+            self.cost = Some(self.cost.unwrap_or(0.0) + cost);
+        }
+        self.seconds += stats.seconds;
+    }
+
+    /// `<provider/model> · <n> tok · $<cost> · <s>s`, plus ` · <n> asks` when there was more than one.
+    fn describe(&self, fallback_model: &str) -> String {
+        let model = self.model.as_deref().unwrap_or(fallback_model);
+        let tokens = self.tokens.map_or_else(|| "–".to_owned(), |n| n.to_string());
+        let cost = self.cost.map_or_else(|| "–".to_owned(), |c| format!("{c:.4}"));
+        let asks = if self.asks > 1 {
+            format!(" · {} asks", self.asks)
+        } else {
+            String::new()
+        };
+        format!("{model} · {tokens} tok · ${cost} · {:.1}s{asks}", self.seconds)
+    }
+}
+
+/// Format the sealed scrollback line: `⇒ <request> ✓ <spent>`.
 #[must_use]
-pub fn format_cancelled(symbol: &str, request: &str) -> String {
-    format!("{symbol}{request} ✗ cancelled")
+pub fn format_sealed(symbol: &str, request: &str, spent: &Spent, fallback_model: &str) -> String {
+    format!("{symbol}{request} ✓ {}", spent.describe(fallback_model))
+}
+
+/// Format the cancelled scrollback line: `⇒ <request> ✗ cancelled`, then what was spent, if anything.
+#[must_use]
+pub fn format_cancelled(symbol: &str, request: &str, spent: &Spent, fallback_model: &str) -> String {
+    if spent.asks == 0 {
+        format!("{symbol}{request} ✗ cancelled")
+    } else {
+        format!("{symbol}{request} ✗ cancelled · {}", spent.describe(fallback_model))
+    }
 }
 
 #[cfg(test)]
@@ -225,11 +263,11 @@ mod tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
     use toma_core::selection::{Model, Role, Selection};
-    use toma_core::session::{BackendEvent, Input, Session};
+    use toma_core::session::{BackendEvent, Input, Session, Stats};
 
     use crate::config::Styles;
 
-    use super::{View, render};
+    use super::{Spent, View, format_cancelled, format_sealed, render};
 
     fn sample_session(req: &str) -> Session {
         let roles = ["smol", "default", "slow"].into_iter().map(Role::new).collect();
@@ -292,6 +330,40 @@ mod tests {
             s.on_backend(1, BackendEvent::Delta((*delta).to_owned()));
         }
         s
+    }
+
+    fn stats(model: &str, tokens: u64, cost: f64, seconds: f64) -> Stats {
+        Stats {
+            model: model.to_owned(),
+            tokens: Some(tokens),
+            cost: Some(cost),
+            seconds,
+        }
+    }
+
+    #[test]
+    fn spent_sums_every_ask_and_names_the_latest_model() {
+        let mut spent = Spent::default();
+        spent.add(&stats("a/one", 100, 0.0001, 1.0));
+        spent.add(&stats("b/two", 20, 0.0002, 0.5));
+        assert_eq!(
+            format_sealed("⇒ ", "req", &spent, "x/y"),
+            "⇒ req ✓ b/two · 120 tok · $0.0003 · 1.5s · 2 asks"
+        );
+    }
+
+    #[test]
+    fn cancelled_line_shows_what_was_spent_only_after_an_answer() {
+        assert_eq!(
+            format_cancelled("⇒ ", "req", &Spent::default(), "x/y"),
+            "⇒ req ✗ cancelled"
+        );
+        let mut spent = Spent::default();
+        spent.add(&stats("a/one", 100, 0.0001, 1.25));
+        assert_eq!(
+            format_cancelled("⇒ ", "req", &spent, "x/y"),
+            "⇒ req ✗ cancelled · a/one · 100 tok · $0.0001 · 1.2s"
+        );
     }
 
     #[test]

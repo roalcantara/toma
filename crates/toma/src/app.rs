@@ -26,7 +26,7 @@ use crate::handoff::{HandOff, Outcome};
 use crate::keys::KeyMap;
 use crate::trace;
 use crate::ui::editor::Editor;
-use crate::ui::render::{View, format_cancelled, format_sealed, render};
+use crate::ui::render::{Spent, View, format_cancelled, format_sealed, render};
 use crate::ui::terminal::{TerminalGuard, install_panic_restore};
 
 const SPINNER_INTERVAL: Duration = Duration::from_millis(80);
@@ -70,6 +70,10 @@ struct AskLoop {
     asked_at: Instant,
     /// Streamed chunks since the last traced backend event, so the trace logs one summary line.
     untraced_chunks: usize,
+    /// What every ask in this session spent, for the line left in scrollback.
+    spent: Spent,
+    /// The shell line before ⌃X⌃X, handed back on cancel: the request itself stays in scrollback.
+    original_line: String,
 }
 
 /// Run the interactive `toma ask` session and write its hand-off payload.
@@ -179,6 +183,8 @@ impl AskLoop {
             notice: None,
             asked_at: Instant::now(),
             untraced_chunks: 0,
+            spent: Spent::default(),
+            original_line: params.initial_line.clone(),
         }
     }
 
@@ -224,9 +230,8 @@ impl AskLoop {
             }
             Some(Err(_)) | None => {
                 trace!("terminal input ended");
-                let req = self.session.request().to_owned();
-                let line = format_cancelled(&self.config.symbol, &req);
-                Some((Outcome::Cancelled, req, line))
+                let request = self.session.request().to_owned();
+                Some(self.cancelled(&request))
             }
         }
     }
@@ -277,23 +282,31 @@ impl AskLoop {
                 let summary = format_sealed(
                     &self.config.symbol,
                     session.request(),
-                    session.stats(),
+                    &self.spent,
                     session.selection().model.as_str(),
                 );
                 Some((Outcome::Sealed, command, summary))
             }
-            Effect::Cancel { request } => {
-                self.stop_ask();
-                let summary = format_cancelled(&self.config.symbol, &request);
-                Some((Outcome::Cancelled, request, summary))
-            }
+            Effect::Cancel { request } => Some(self.cancelled(&request)),
         }
+    }
+
+    /// End the session cancelled: scrollback keeps the request and what it spent, the shell line goes
+    /// back to what it was before ⌃X⌃X.
+    fn cancelled(&mut self, request: &str) -> Exit {
+        self.stop_ask();
+        let model = self.session.selection().model.as_str();
+        let line = format_cancelled(&self.config.symbol, request, &self.spent, model);
+        (Outcome::Cancelled, self.original_line.clone(), line)
     }
 
     /// Apply one backend event, or the stream's end. The stream stays open after the answer, because
     /// backends send their stats last; only the timeout stops once nothing is pending.
     fn on_ask_event(&mut self, maybe_ev: Option<(u64, BackendEvent)>) {
         if let Some((gen_id, ev)) = maybe_ev {
+            if let BackendEvent::Stats(stats) = &ev {
+                self.spent.add(stats);
+            }
             if matches!(ev, BackendEvent::Delta(_)) {
                 self.untraced_chunks += 1;
             } else {
@@ -560,9 +573,13 @@ fn run_skeleton(initial_line: &str, role: &str, model: &str, result_path: &Path)
 
     guard.finish_with_line(None)?;
 
+    let buffer = match outcome {
+        Outcome::Sealed => editor.text().to_owned(),
+        Outcome::Cancelled => initial_line.to_owned(),
+    };
     let handoff = HandOff {
         outcome,
-        buffer: editor.text().to_owned(),
+        buffer,
         role: role.to_owned(),
         model: model.to_owned(),
     };
