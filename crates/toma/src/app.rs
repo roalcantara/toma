@@ -26,7 +26,7 @@ use crate::handoff::{HandOff, Outcome};
 use crate::keys::KeyMap;
 use crate::trace;
 use crate::ui::editor::Editor;
-use crate::ui::render::{Spent, View, format_cancelled, format_sealed, render};
+use crate::ui::render::{Spent, View, answer_rows, format_cancelled, format_sealed, render};
 use crate::ui::terminal::{TerminalGuard, install_panic_restore};
 
 const SPINNER_INTERVAL: Duration = Duration::from_millis(80);
@@ -521,6 +521,9 @@ fn draw_frame(guard: &mut TerminalGuard, ask: &AskLoop, spinner_tick: usize) -> 
         notice: *notice,
         elapsed_secs: ask.asked_at.elapsed().as_secs(),
     };
+    // Grow or shrink the ask area so the whole suggestion shows, within the screen.
+    let (width, _) = crossterm::terminal::size()?;
+    guard.fit(answer_rows(&view, width).saturating_add(1))?;
     guard.terminal_mut().draw(|frame| render(frame, &view))?;
     Ok(())
 }

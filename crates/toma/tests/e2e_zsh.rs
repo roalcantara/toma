@@ -199,7 +199,7 @@ fn states_1_to_3_ask_and_show_answer() {
     zsh.send_str("biggest files");
     see(&zsh, "⇒ biggest files");
     zsh.send_bytes(b"\r");
-    see(&zsh, "❯ du -sh config/* | sort -hr | head -n 5  [1/3]");
+    see(&zsh, "❯ [1/3] du -sh config/* | sort -hr | head -n 5");
 
     zsh.send_bytes(b"\x1b");
     see(&zsh, "TOMA_PROMPT>");
@@ -211,23 +211,23 @@ fn state_4_tab_cycles() {
     see(&zsh, "[1/3]");
 
     zsh.send_bytes(b"\t");
-    see(&zsh, "find config -type f -exec du -h {} +  [2/3]");
+    see(&zsh, "[2/3] find config -type f -exec du -h {} +");
 
     // Shift-Tab (CSI Z) goes back to [1/3].
     zsh.send_bytes(b"\x1b[Z");
-    see(&zsh, "du -sh config/* | sort -hr | head -n 5  [1/3]");
+    see(&zsh, "[1/3] du -sh config/* | sort -hr | head -n 5");
     zsh.send_bytes(b"\x1b");
 }
 
 #[test]
 fn state_5_edit_and_tab_refines() {
     let (env, zsh) = ask_with("refine", "biggest files", b"\t");
-    see(&zsh, "❯ du -sh config/*  [1/2]");
+    see(&zsh, "❯ [1/2] du -sh config/*");
 
     zsh.send_str(" - using fd");
     see(&zsh, "⇒ biggest files - using fd");
     zsh.send_bytes(b"\t");
-    see(&zsh, "❯ fd . config -t f -x du -h  [1/1]");
+    see(&zsh, "❯ [1/1] fd . config -t f -x du -h");
 
     let log = fs::read_to_string(&env.log_path).expect("read fake log");
     assert!(
@@ -278,7 +278,7 @@ fn state_8_error_then_tab_retries() {
     see(&zsh, "❯ fake/fast: rate limited 429 · Tab to retry");
 
     zsh.send_bytes(b"\t");
-    see(&zsh, "❯ ls -la  [1/1]");
+    see(&zsh, "❯ [1/1] ls -la");
     zsh.send_bytes(b"\x1b");
 }
 
@@ -431,4 +431,52 @@ fn cancel_after_an_answer_shows_what_was_spent() {
     see(&zsh, "⇒ timed request ✗ cancelled · fake/fast:smol · – tok · $– · ");
     see(&zsh, "s\nTOMA_PROMPT>");
     assert_eq!(zsh.dump_buffer(), "");
+}
+
+#[test]
+fn long_suggestion_wraps_whole_and_the_area_shrinks_back() {
+    let (_env, zsh) = ask_with("long", "a very long pipeline", b"\t");
+    // The terminal is 80 columns: the 150-column command wraps, and its end is visible before Enter.
+    see(&zsh, "❯ [1/2] find . -type f");
+    // Rows break at spaces, and continuation rows start under the command.
+    see(&zsh, "| xargs rm -i\n  END_OF_LONG");
+
+    // A short alternative takes one row again: the wrapped rows are cleared.
+    zsh.send_bytes(b"\t");
+    see(&zsh, "❯ [2/2] ls -la");
+    std::thread::sleep(Duration::from_millis(200));
+    let screen = zsh.screen_contents();
+    assert!(
+        !screen.contains("END_OF_LONG"),
+        "rows of the long suggestion must be cleared:\n{screen}"
+    );
+    zsh.send_bytes(b"\x1b");
+    see(&zsh, "✗ cancelled");
+}
+
+#[test]
+fn long_suggestion_at_the_bottom_scrolls_the_screen_up() {
+    let env = FakeEnv::new("long", 30, None);
+    let zsh = env.spawn(&[]);
+    // Fill the screen so the prompt sits on its last row.
+    zsh.send_str("print -l {1..40}\n");
+    see(&zsh, "40\nTOMA_PROMPT>");
+
+    open_ask(&zsh, START_STATUS);
+    zsh.send_str("a very long pipeline");
+    zsh.send_bytes(b"\t");
+    see(&zsh, "⇒ a very long pipeline");
+    see(&zsh, "| xargs rm -i\n  END_OF_LONG");
+
+    zsh.send_bytes(b"\r");
+    see(&zsh, "TOMA_PROMPT> find . -type f");
+    let screen = zsh.screen_contents();
+    assert!(
+        screen.contains("⇒ a very long pipeline ✓"),
+        "sealed line kept after scrolling:\n{screen}"
+    );
+    assert!(
+        !screen.contains("END_OF_LONG\n  "),
+        "no stale suggestion rows:\n{screen}"
+    );
 }

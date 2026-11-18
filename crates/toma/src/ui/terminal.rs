@@ -4,10 +4,11 @@ use std::io::{self, Write};
 use std::sync::Once;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crossterm::cursor::Show;
-use crossterm::execute;
-use crossterm::terminal::{disable_raw_mode, enable_raw_mode};
+use crossterm::cursor::{MoveTo, Show};
+use crossterm::terminal::{Clear, ClearType, disable_raw_mode, enable_raw_mode, size};
+use crossterm::{execute, queue};
 use ratatui::backend::CrosstermBackend;
+use ratatui::layout::Rect;
 use ratatui::{Terminal, TerminalOptions, Viewport};
 
 static RAW_MODE_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -17,6 +18,10 @@ static PANIC_HOOK_INSTALLED: Once = Once::new();
 #[derive(Debug)]
 pub struct TerminalGuard {
     terminal: Terminal<CrosstermBackend<io::Stdout>>,
+    /// Screen row of the viewport's first line, known from start-up so later resizes never query the cursor.
+    top: u16,
+    height: u16,
+    width: u16,
     restored: bool,
 }
 
@@ -35,16 +40,58 @@ impl TerminalGuard {
             viewport: Viewport::Inline(height),
         };
         match Terminal::with_options(backend, options) {
-            Ok(terminal) => Ok(Self {
-                terminal,
-                restored: false,
-            }),
+            Ok(mut terminal) => {
+                let area = terminal.get_frame().area();
+                Ok(Self {
+                    terminal,
+                    top: area.y,
+                    height,
+                    width: area.width,
+                    restored: false,
+                })
+            }
             Err(err) => {
                 let _ = disable_raw_mode();
                 RAW_MODE_ACTIVE.store(false, Ordering::SeqCst);
                 Err(err)
             }
         }
+    }
+
+    /// Fit the viewport to `height` rows (capped at the screen) and the current width, keeping its top row,
+    /// or scrolling the screen up when it would run past the bottom.
+    ///
+    /// ratatui cannot resize an inline viewport, and opening a new one asks the terminal for the cursor
+    /// position, which times out while the key reader runs. So this clears the old rows itself and opens a
+    /// fixed viewport at the known top row.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if querying the size or writing to the terminal fails.
+    pub fn fit(&mut self, height: u16) -> io::Result<()> {
+        let (width, rows) = size()?;
+        let height = height.clamp(1, rows.max(1));
+        if height == self.height && width == self.width {
+            return Ok(());
+        }
+        let mut out = io::stdout();
+        queue!(out, MoveTo(0, self.top), Clear(ClearType::FromCursorDown))?;
+        let bottom = self.top.saturating_add(height);
+        if bottom > rows {
+            // In raw mode a line feed moves down without a carriage return, scrolling at the last row.
+            let scroll = bottom - rows;
+            queue!(out, MoveTo(0, rows.saturating_sub(1)))?;
+            out.write_all(&vec![b'\n'; usize::from(scroll)])?;
+            self.top -= scroll;
+        }
+        out.flush()?;
+        let options = TerminalOptions {
+            viewport: Viewport::Fixed(Rect::new(0, self.top, width, height)),
+        };
+        self.terminal = Terminal::with_options(CrosstermBackend::new(io::stdout()), options)?;
+        self.height = height;
+        self.width = width;
+        Ok(())
     }
 
     /// Borrow the underlying ratatui terminal for drawing.
@@ -58,9 +105,9 @@ impl TerminalGuard {
     ///
     /// Returns an I/O error if clearing or flushing fails.
     pub fn clear_viewport(&mut self) -> io::Result<()> {
-        self.terminal.clear()?;
+        // Clear from the known top row: asking ratatui to clear would query the cursor position.
         let mut out = io::stdout();
-        out.write_all(b"\r\x1b[0J")?;
+        queue!(out, MoveTo(0, self.top), Clear(ClearType::FromCursorDown))?;
         out.flush()
     }
 

@@ -28,6 +28,10 @@ case "$mode" in
     printf 'find config -type f -exec du -h {} +\n'
     printf 'ls -lhS config\n'
     ;;
+  long)
+    printf '%s\n' "find . -type f -name '*.log' -size +100M -mtime -7 -exec du -h {} + | sort -h | tail -n 20 | awk '{print \$2}' | grep -v node_modules | xargs rm -i END_OF_LONG"
+    printf 'ls -la\n'
+    ;;
   timed)
     sleep 0.3
     printf 'du -sh config/* | sort -hr | head -n 5\n'

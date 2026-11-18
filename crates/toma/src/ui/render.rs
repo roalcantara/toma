@@ -46,8 +46,67 @@ pub fn render(frame: &mut Frame, view: &View<'_>) {
     render_request_line(frame, Rect::new(area.x, area.y, area.width, 1), view);
 
     if area.height >= 2 {
-        render_answer_line(frame, Rect::new(area.x, area.y + 1, area.width, 1), view);
+        let answer = Rect::new(area.x, area.y + 1, area.width, area.height - 1);
+        render_answer_line(frame, answer, view);
     }
+}
+
+/// Rows the answer area needs at `width`: the shown suggestion wrapped whole, else one row.
+#[must_use]
+pub fn answer_rows(view: &View<'_>, width: u16) -> u16 {
+    match suggestion_lines(view, usize::from(width)) {
+        Some(lines) => u16::try_from(lines.len()).unwrap_or(u16::MAX).max(1),
+        None => 1,
+    }
+}
+
+/// The shown suggestion as `❯ [i/N] <command>`, wrapped at `width` under the command's first column. Nothing
+/// that will run is cut: the caller grows the viewport to fit. `None` outside the answered phase or under a notice.
+fn suggestion_lines(view: &View<'_>, width: usize) -> Option<Vec<String>> {
+    if view.notice.is_some() {
+        return None;
+    }
+    let Phase::Answered { candidates, index, .. } = view.session.phase() else {
+        return None;
+    };
+    let cmd = candidates.get(*index).map_or("", String::as_str);
+    let text = format!("{GHOST_PREFIX}[{}/{}] {cmd}", index + 1, candidates.len());
+    Some(wrap_with_indent(&text, width, GHOST_PREFIX.width()))
+}
+
+/// Break `text` into rows of at most `width` columns at spaces, splitting a word only when it is wider than a row;
+/// rows after the first start with `indent` spaces.
+fn wrap_with_indent(text: &str, width: usize, indent: usize) -> Vec<String> {
+    let width = width.max(1);
+    let indent = if indent >= width { 0 } else { indent };
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    let mut used = 0usize;
+    for (n, word) in text.split(' ').enumerate() {
+        let word_w = word.width();
+        let sep = usize::from(n > 0);
+        if n > 0 && used + sep + word_w > width && used > indent {
+            lines.push(std::mem::take(&mut line));
+            line.push_str(&" ".repeat(indent));
+            used = indent;
+        } else if n > 0 {
+            line.push(' ');
+            used += 1;
+        }
+        // A word wider than a whole row is split where it overflows.
+        for c in word.chars() {
+            let w = c.width().unwrap_or(0);
+            if used + w > width && used > indent {
+                lines.push(std::mem::take(&mut line));
+                line.push_str(&" ".repeat(indent));
+                used = indent;
+            }
+            line.push(c);
+            used += w;
+        }
+    }
+    lines.push(line);
+    lines
 }
 
 fn render_request_line(frame: &mut Frame, area: Rect, view: &View<'_>) {
@@ -119,27 +178,20 @@ fn render_answer_line(frame: &mut Frame, area: Rect, view: &View<'_>) {
             let text = truncate_with_ellipsis(&text, width);
             frame.render_widget(Paragraph::new(Span::styled(text, view.styles.ghost)), area);
         }
-        Phase::Answered { candidates, index, .. } => {
-            let cmd = candidates.get(*index).map_or("", String::as_str);
-            let counter = format!("  [{}/{}]", index + 1, candidates.len());
-            let prefix_w = GHOST_PREFIX.width();
-            let counter_w = counter.width();
+        Phase::Answered { .. } => {
             let style = if view.risky {
                 view.styles.warn
             } else {
                 view.styles.ghost
             };
-
-            let line_text = if prefix_w + cmd.width() + counter_w <= width {
-                format!("{GHOST_PREFIX}{cmd}{counter}")
-            } else if width > prefix_w + counter_w + 1 {
-                let avail = width - prefix_w - counter_w;
-                let truncated_cmd = truncate_with_ellipsis(cmd, avail);
-                format!("{GHOST_PREFIX}{truncated_cmd}{counter}")
-            } else {
-                truncate_with_ellipsis(&format!("{GHOST_PREFIX}{cmd}"), width)
-            };
-            frame.render_widget(Paragraph::new(Span::styled(line_text, style)), area);
+            let mut lines = suggestion_lines(view, width).unwrap_or_default();
+            // Only a suggestion taller than the whole screen loses rows: keep its end, where pipes sit.
+            let rows = usize::from(area.height);
+            if lines.len() > rows {
+                lines.drain(..lines.len() - rows);
+            }
+            let text: Vec<Line> = lines.into_iter().map(|l| Line::from(Span::styled(l, style))).collect();
+            frame.render_widget(Paragraph::new(text), area);
         }
         Phase::Failed { message, .. } => {
             let model = view.session.answering_model().unwrap_or(sel.model.as_str());
@@ -272,7 +324,11 @@ mod tests {
 
     use crate::config::Styles;
 
-    use super::{Spent, View, format_cancelled, format_sealed, render};
+    use unicode_width::UnicodeWidthStr;
+
+    use super::{
+        Spent, View, answer_rows, format_cancelled, format_sealed, render, suggestion_lines, wrap_with_indent,
+    };
 
     fn sample_session(req: &str) -> Session {
         let roles = ["smol", "default", "slow"].into_iter().map(Role::new).collect();
@@ -378,6 +434,44 @@ mod tests {
             format_cancelled("⇒ ", "req", &spent, &fallback()),
             "⇒ req ✗ cancelled · a/one:default · 100 tok · $0.0001 · 1.2s"
         );
+    }
+
+    #[test]
+    fn wrap_breaks_at_spaces_and_indents_continuations() {
+        assert_eq!(
+            wrap_with_indent("❯ [1/2] aaa bbb ccc ddd", 12, 2),
+            vec!["❯ [1/2] aaa", "  bbb ccc", "  ddd"]
+        );
+        assert_eq!(wrap_with_indent("short", 80, 2), vec!["short"]);
+    }
+
+    #[test]
+    fn wrap_splits_a_word_wider_than_a_row() {
+        assert_eq!(wrap_with_indent("❯ abcdefghij", 6, 2), vec!["❯ abcd", "  efgh", "  ij"]);
+    }
+
+    #[test]
+    fn answer_rows_fit_the_whole_suggestion_with_the_counter_first() {
+        let mut s = sample_session("x");
+        let _ = s.on_input(Input::Enter);
+        let long = "echo ".repeat(30);
+        s.on_backend(1, BackendEvent::Candidates(vec![long.trim_end().to_owned()]));
+        let styles = Styles::default();
+        let view = View {
+            session: &s,
+            request_display: "x",
+            cursor_col: 1,
+            symbol: "⇒ ",
+            spinner_tick: 0,
+            styles: &styles,
+            risky: false,
+            notice: None,
+            elapsed_secs: 0,
+        };
+        assert_eq!(answer_rows(&view, 40), 5);
+        let lines = suggestion_lines(&view, 40).unwrap_or_default();
+        assert!(lines[0].starts_with("❯ [1/1] echo"), "{lines:?}");
+        assert!(lines.iter().all(|l| l.width() <= 40), "{lines:?}");
     }
 
     #[test]

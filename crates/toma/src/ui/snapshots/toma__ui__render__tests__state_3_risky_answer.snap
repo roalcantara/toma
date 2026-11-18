@@ -1,6 +1,7 @@
 ---
 source: crates/toma/src/ui/render.rs
+assertion_line: 510
 expression: out
 ---
 ⇒ delete build dir                     ask · deepseek/deepseek-v4-flash · [smol]
-❯ rm -rf build  [1/1]
+❯ [1/1] rm -rf build
