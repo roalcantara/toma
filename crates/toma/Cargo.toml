@@ -15,6 +15,7 @@ clap.workspace = true
 crossterm.workspace = true
 dirs.workspace = true
 futures-core.workspace = true
+futures-util.workspace = true
 nix.workspace = true
 ratatui.workspace = true
 regex.workspace = true
@@ -28,7 +29,6 @@ toml.workspace = true
 unicode-width.workspace = true
 
 [dev-dependencies]
-futures-util.workspace = true
 insta.workspace = true
 portable-pty.workspace = true
 vt100.workspace = true

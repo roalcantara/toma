@@ -1,11 +1,94 @@
 //! End-to-end tests driving real `zsh -f` sessions with `toma init zsh`.
 
+#[path = "support/procs.rs"]
+mod procs;
 #[path = "support/pty.rs"]
 mod pty;
 
+use std::fs;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use pty::ZshPty;
+use tempfile::TempDir;
+
+const WAIT: Duration = Duration::from_secs(5);
+const START_STATUS: &str = "ask · fake/fast · [smol]";
+
+struct FakeEnv {
+    _dir: TempDir,
+    config_path: String,
+    script_path: String,
+    log_path: PathBuf,
+    pid_path: PathBuf,
+    marker_path: PathBuf,
+}
+
+impl FakeEnv {
+    fn new(mode: &str, timeout_secs: u64, command_override: Option<&str>) -> Self {
+        let dir = match TempDir::new() {
+            Ok(d) => d,
+            Err(err) => panic!("temp dir: {err}"),
+        };
+        let script_path = dir.path().join("mode.txt");
+        let log_path = dir.path().join("calls.log");
+        let pid_path = dir.path().join("pids.txt");
+        let marker_path = dir.path().join("retry.marker");
+        if let Err(err) = fs::write(&script_path, mode) {
+            panic!("write mode: {err}");
+        }
+
+        let cmd = command_override.map_or_else(
+            || {
+                PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/stub/fake-model")
+                    .to_string_lossy()
+                    .into_owned()
+            },
+            str::to_owned,
+        );
+
+        let config = format!(
+            "timeout = {timeout_secs}\n\
+             backend = \"fake\"\n\
+             start_role = \"smol\"\n\
+             \n\
+             [backends.fake]\n\
+             format = \"lines\"\n\
+             command = [\"{cmd}\", \"{{model}}\", \"{{role}}\", \"{{user}}\"]\n\
+             models = [\"fake/fast\", \"fake/pro\"]\n\
+             roles = [\"smol\", \"default\", \"slow\"]\n"
+        );
+        let config_path = dir.path().join("config.toml");
+        if let Err(err) = fs::write(&config_path, config) {
+            panic!("write config: {err}");
+        }
+
+        Self {
+            _dir: dir,
+            config_path: config_path.to_string_lossy().into_owned(),
+            script_path: script_path.to_string_lossy().into_owned(),
+            log_path,
+            pid_path,
+            marker_path,
+        }
+    }
+
+    fn spawn(&self, extra: &[(&str, &str)]) -> ZshPty {
+        let log = self.log_path.to_string_lossy().into_owned();
+        let pid = self.pid_path.to_string_lossy().into_owned();
+        let marker = self.marker_path.to_string_lossy().into_owned();
+        let mut env: Vec<(&str, &str)> = vec![
+            ("TOMA_CONFIG", &self.config_path),
+            ("TOMA_FAKE_SCRIPT", &self.script_path),
+            ("TOMA_FAKE_LOG", &log),
+            ("TOMA_FAKE_PID_FILE", &pid),
+            ("TOMA_FAKE_MARKER", &marker),
+        ];
+        env.extend_from_slice(extra);
+        ZshPty::spawn(&env)
+    }
+}
 
 #[test]
 fn handoff_preserves_shell_metacharacters() {
@@ -13,7 +96,6 @@ fn handoff_preserves_shell_metacharacters() {
     let tricky = "-n\necho \"$HOME\" 'x' `id` -n";
 
     zsh.seed_buffer(tricky);
-    // Open toma with ^X^X, wait for the ⇒ line, then press Enter to seal.
     zsh.send_bytes(b"\x18\x18");
     zsh.wait_for_screen("⇒", Duration::from_secs(5));
     zsh.send_bytes(b"\r");
@@ -29,7 +111,6 @@ fn e2e_enter_seals_typed_line() {
     zsh.send_str("ls");
     zsh.wait_for_screen("TOMA_PROMPT> ls", Duration::from_secs(5));
 
-    // Press ^X^X to enter toma, append " -la", then press Enter.
     zsh.send_bytes(b"\x18\x18");
     zsh.wait_for_screen("⇒ ls", Duration::from_secs(5));
     zsh.send_str(" -la");
@@ -45,7 +126,6 @@ fn e2e_enter_seals_typed_line() {
 fn e2e_escape_returns_request() {
     let zsh = ZshPty::spawn(&[("TOMA_BACKEND", "none")]);
 
-    // Press ^X^X, type "hello", then press Esc.
     zsh.send_bytes(b"\x18\x18");
     zsh.wait_for_screen("⇒", Duration::from_secs(5));
     zsh.send_str("hello");
@@ -55,13 +135,7 @@ fn e2e_escape_returns_request() {
     zsh.wait_until_absent("⇒", Duration::from_secs(5));
     assert_eq!(zsh.dump_buffer(), "hello");
 
-    let stty = zsh.capture_stty();
-    let flags: Vec<&str> = stty.split_whitespace().collect();
-    assert!(
-        flags.contains(&"icanon"),
-        "terminal should be in canonical mode: {stty}"
-    );
-    assert!(flags.contains(&"echo"), "terminal echo should be enabled: {stty}");
+    assert_cooked(&zsh);
 }
 
 #[test]
@@ -80,4 +154,189 @@ fn e2e_two_line_prompt_keeps_upper_line() {
     zsh.wait_until_absent("⇒", Duration::from_secs(5));
     zsh.wait_for_screen("UPPER_P10K\n❯ pwd", Duration::from_secs(5));
     assert_eq!(zsh.dump_buffer(), "pwd");
+}
+
+/// Wait up to 5 s for `needle` on screen.
+fn see(zsh: &ZshPty, needle: &str) {
+    zsh.wait_for_screen(needle, WAIT);
+}
+
+/// Open ask mode with ^X^X and wait for the status of the starting selection.
+fn open_ask(zsh: &ZshPty, status: &str) {
+    zsh.send_bytes(b"\x18\x18");
+    see(zsh, status);
+}
+
+/// A fake-backend shell already in ask mode on `smol` with `fake/fast`, the request typed and `key` sent.
+fn ask_with(mode: &str, request: &str, key: &[u8]) -> (FakeEnv, ZshPty) {
+    let env = FakeEnv::new(mode, 30, None);
+    let zsh = env.spawn(&[]);
+    open_ask(&zsh, START_STATUS);
+    zsh.send_str(request);
+    zsh.send_bytes(key);
+    (env, zsh)
+}
+
+/// The terminal is back in cooked mode with echo, as zsh's `stty -a` reports it.
+fn assert_cooked(zsh: &ZshPty) {
+    let stty = zsh.capture_stty();
+    let flags: Vec<&str> = stty.split_whitespace().collect();
+    assert!(
+        flags.contains(&"icanon"),
+        "terminal should be in canonical mode: {stty}"
+    );
+    assert!(flags.contains(&"echo"), "terminal echo should be enabled: {stty}");
+}
+
+#[test]
+fn states_1_to_3_ask_and_show_answer() {
+    let env = FakeEnv::new("normal", 30, None);
+    let zsh = env.spawn(&[]);
+    open_ask(&zsh, START_STATUS);
+
+    zsh.send_str("biggest files");
+    see(&zsh, "⇒ biggest files");
+    zsh.send_bytes(b"\r");
+    see(&zsh, "❯ du -sh config/* | sort -hr | head -n 5  [1/3]");
+
+    zsh.send_bytes(b"\x1b");
+    see(&zsh, "TOMA_PROMPT>");
+}
+
+#[test]
+fn state_4_tab_cycles() {
+    let (_env, zsh) = ask_with("normal", "biggest files", b"\t");
+    see(&zsh, "[1/3]");
+
+    zsh.send_bytes(b"\t");
+    see(&zsh, "find config -type f -exec du -h {} +  [2/3]");
+
+    // Shift-Tab (CSI Z) goes back to [1/3].
+    zsh.send_bytes(b"\x1b[Z");
+    see(&zsh, "du -sh config/* | sort -hr | head -n 5  [1/3]");
+    zsh.send_bytes(b"\x1b");
+}
+
+#[test]
+fn state_5_edit_and_tab_refines() {
+    let (env, zsh) = ask_with("refine", "biggest files", b"\t");
+    see(&zsh, "❯ du -sh config/*  [1/2]");
+
+    zsh.send_str(" - using fd");
+    see(&zsh, "⇒ biggest files - using fd");
+    zsh.send_bytes(b"\t");
+    see(&zsh, "❯ fd . config -t f -x du -h  [1/1]");
+
+    let log = fs::read_to_string(&env.log_path).expect("read fake log");
+    assert!(
+        log.contains("Previous command:\ndu -sh config/*"),
+        "expected previous command in refine prompt log: {log}"
+    );
+    zsh.send_bytes(b"\x1b");
+}
+
+#[test]
+fn state_6_enter_seals_and_prints_line() {
+    let (_env, zsh) = ask_with("normal", "unique request text xyz", b"\t");
+    see(&zsh, "[1/3]");
+    zsh.send_bytes(b"\r");
+
+    // The sealed line stays above zsh's fresh prompt, which holds the command.
+    see(&zsh, "TOMA_PROMPT> du -sh config/*");
+    let screen = zsh.screen_contents();
+    assert!(
+        screen.contains("⇒ unique request text xyz ✓ fake/fast · – tok · $– ·"),
+        "sealed line should stay in scrollback above the prompt: {screen}"
+    );
+    assert_eq!(zsh.dump_buffer(), "du -sh config/* | sort -hr | head -n 5");
+
+    let hist = zsh.capture_history();
+    assert!(
+        !hist.contains("unique request text xyz"),
+        "request must never be added to zsh history: {hist:?}"
+    );
+}
+
+#[test]
+fn state_7_escape_cancels_stream() {
+    let (env, zsh) = ask_with("slow_cancel", "cancel me now", b"\r");
+    see(&zsh, "streaming-partial-output");
+    let pids = procs::read_stub_pids(&env.pid_path);
+
+    zsh.send_bytes(b"\x1b");
+    see(&zsh, "⇒ cancel me now ✗ cancelled\nTOMA_PROMPT> cancel me now");
+    assert_eq!(zsh.dump_buffer(), "cancel me now");
+    procs::assert_all_exit(&pids, Duration::from_secs(2));
+}
+
+#[test]
+fn state_8_error_then_tab_retries() {
+    let (_env, zsh) = ask_with("fail_then_succeed", "list all", b"\r");
+    see(&zsh, "❯ fake/fast: rate limited 429 · Tab to retry");
+
+    zsh.send_bytes(b"\t");
+    see(&zsh, "❯ ls -la  [1/1]");
+    zsh.send_bytes(b"\x1b");
+}
+
+#[test]
+fn state_9_role_key_and_state_10_model_key() {
+    let env = FakeEnv::new("normal", 30, None);
+    let zsh = env.spawn(&[]);
+    open_ask(&zsh, START_STATUS);
+
+    // Ctrl-T cycles the role and keeps the model; Ctrl-P cycles the model and keeps the role.
+    zsh.send_bytes(b"\x14");
+    see(&zsh, "ask · fake/fast · [default]");
+    zsh.send_bytes(b"\x10");
+    see(&zsh, "ask · fake/pro · [default]");
+
+    zsh.send_bytes(b"\x1b");
+    // Wait for zsh's prompt, not only toma's line: keys sent before toma exits are read by toma.
+    see(&zsh, "✗ cancelled\nTOMA_PROMPT>");
+
+    let (role, model) = zsh.dump_meta();
+    assert_eq!(role, "default");
+    assert_eq!(model, "fake/pro");
+
+    // Re-open toma in the same shell: TOMA_ROLE and TOMA_MODEL carry over.
+    open_ask(&zsh, "ask · fake/pro · [default]");
+    zsh.send_bytes(b"\x1b");
+}
+
+#[test]
+fn timeout_shows_error() {
+    let env = FakeEnv::new("timeout", 1, None);
+    let zsh = env.spawn(&[]);
+    open_ask(&zsh, START_STATUS);
+    zsh.send_str("slow query");
+    zsh.send_bytes(b"\r");
+    see(&zsh, "timed out · Tab to retry");
+    zsh.send_bytes(b"\x1b");
+}
+
+#[test]
+fn backend_unavailable_shows_error() {
+    let env = FakeEnv::new("normal", 30, Some("/nonexistent/toma-missing-backend-bin"));
+    let zsh = env.spawn(&[]);
+
+    // The error is truncated to the terminal width, so match its start, not "Tab to retry".
+    open_ask(&zsh, "❯ fake/fast: backend unavailable");
+    zsh.send_bytes(b"\x1b");
+}
+
+#[test]
+fn panic_restores_terminal_and_returns_request() {
+    let env = FakeEnv::new("normal", 30, None);
+    let zsh = env.spawn(&[("TOMA_TEST_PANIC", "1")]);
+
+    zsh.send_str("keep this line");
+    see(&zsh, "TOMA_PROMPT> keep this line");
+    open_ask(&zsh, "⇒ keep this line");
+    // Trigger the injected panic on the first keystroke.
+    zsh.send_str("x");
+
+    see(&zsh, "TOMA_PROMPT> keep this line");
+    assert_eq!(zsh.dump_buffer(), "keep this line");
+    assert_cooked(&zsh);
 }

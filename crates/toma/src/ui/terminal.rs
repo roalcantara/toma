@@ -64,6 +64,24 @@ impl TerminalGuard {
         out.flush()
     }
 
+    /// Clear the inline viewport, restore cooked mode, and optionally print one scrollback line.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if clearing, restoring, or writing fails.
+    pub fn finish_with_line(&mut self, line: Option<&str>) -> io::Result<()> {
+        self.clear_viewport()?;
+        self.restore()?;
+        if let Some(text) = line {
+            let mut out = io::stdout();
+            // End on a fresh row: the zsh widget's `zle -I` redraws the prompt at the cursor row.
+            out.write_all(text.as_bytes())?;
+            out.write_all(b"\r\n")?;
+            out.flush()?;
+        }
+        Ok(())
+    }
+
     /// Restore cursor visibility and cooked terminal mode. Idempotent.
     ///
     /// # Errors
@@ -95,6 +113,8 @@ pub fn install_panic_restore() {
         let prev = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             if RAW_MODE_ACTIVE.swap(false, Ordering::SeqCst) {
+                let _ = io::stdout().write_all(b"\r\x1b[0J");
+                let _ = io::stdout().flush();
                 let _ = execute!(io::stdout(), Show);
                 let _ = disable_raw_mode();
             }

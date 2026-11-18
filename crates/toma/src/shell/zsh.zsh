@@ -10,7 +10,7 @@ _toma_ask() {
   local tmp="${TMPDIR:-/tmp}/toma.$$.${RANDOM}"
   local rc=0
   local entry key val
-  local new_buffer="" has_buffer=0
+  local new_buffer="" has_buffer=0 scrollback=0
   local new_role="${TOMA_ROLE:-}" new_model="${TOMA_MODEL:-}"
 
   {
@@ -42,6 +42,9 @@ _toma_ask() {
           model)
             new_model=$val
             ;;
+          scrollback)
+            [[ $val == "1" ]] && scrollback=1
+            ;;
         esac
       done < "$tmp"
 
@@ -62,6 +65,9 @@ _toma_ask() {
     [[ -e $tmp ]] && command rm -f -- "$tmp"
   }
 
+  if (( scrollback )); then
+    zle -I
+  fi
   zle reset-prompt
 }
 

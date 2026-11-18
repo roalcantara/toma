@@ -20,8 +20,10 @@ pub struct ZshPty {
     child: Box<dyn portable_pty::Child + Send + Sync>,
     _temp_dir: TempDir,
     dump_file: PathBuf,
+    meta_file: PathBuf,
     seed_file: PathBuf,
     stty_file: PathBuf,
+    hist_file: PathBuf,
     _reader_handle: thread::JoinHandle<()>,
 }
 
@@ -34,8 +36,10 @@ impl ZshPty {
     pub fn spawn(extra_env: &[(&str, &str)]) -> Self {
         let temp_dir = must(TempDir::new(), "create temp dir");
         let dump_file = temp_dir.path().join("buffer.dump");
+        let meta_file = temp_dir.path().join("meta.dump");
         let seed_file = temp_dir.path().join("buffer.seed");
         let stty_file = temp_dir.path().join("stty.dump");
+        let hist_file = temp_dir.path().join("hist.dump");
 
         let bin_path = PathBuf::from(env!("CARGO_BIN_EXE_toma"));
         let Some(bin_dir) = bin_path.parent() else {
@@ -62,8 +66,10 @@ impl ZshPty {
         cmd.env("ZDOTDIR", temp_dir.path());
         cmd.env("HISTFILE", temp_dir.path().join("histfile"));
         cmd.env("TOMA_TEST_DUMP", &dump_file);
+        cmd.env("TOMA_TEST_META", &meta_file);
         cmd.env("TOMA_TEST_SEED", &seed_file);
         cmd.env("TOMA_TEST_STTY", &stty_file);
+        cmd.env("TOMA_TEST_HIST", &hist_file);
         for (k, v) in extra_env {
             cmd.env(k, v);
         }
@@ -89,8 +95,10 @@ impl ZshPty {
             child,
             _temp_dir: temp_dir,
             dump_file,
+            meta_file,
             seed_file,
             stty_file,
+            hist_file,
             _reader_handle: reader_handle,
         };
 
@@ -115,6 +123,25 @@ impl ZshPty {
     #[must_use]
     pub fn screen_contents(&self) -> String {
         must(self.parser.lock(), "lock parser").screen().contents()
+    }
+
+    /// Dump `TOMA_ROLE|TOMA_MODEL` from the live zsh shell.
+    #[must_use]
+    pub fn dump_meta(&self) -> (String, String) {
+        let _ = fs::remove_file(&self.meta_file);
+        self.send_bytes(b"\x18\x02");
+        let content = wait_for_file(&self.meta_file, Duration::from_secs(5));
+        let (role, model) = content.split_once('|').unwrap_or((&content, ""));
+        (role.to_owned(), model.to_owned())
+    }
+
+    /// Capture zsh's in-memory history (`fc -l 1`).
+    #[must_use]
+    pub fn capture_history(&self) -> String {
+        let _ = fs::remove_file(&self.hist_file);
+        self.send_bytes(b"\x15");
+        self.send_str("fc -l 1 > \"$TOMA_TEST_HIST\" 2>/dev/null || : > \"$TOMA_TEST_HIST\"\n");
+        wait_for_file(&self.hist_file, Duration::from_secs(5))
     }
 
     /// Wait until `needle` appears on screen or panic after `timeout`.
@@ -164,8 +191,8 @@ impl ZshPty {
     #[must_use]
     pub fn dump_buffer(&self) -> String {
         let _ = fs::remove_file(&self.dump_file);
-        // Send Ctrl-X Ctrl-D.
-        self.send_bytes(b"\x18\x04");
+        // Ctrl-X Ctrl-B: never end on ^D, which zsh reads as EOF on an empty line.
+        self.send_bytes(b"\x18\x02");
         wait_for_file(&self.dump_file, Duration::from_secs(5))
     }
 
@@ -249,9 +276,10 @@ fn write_init_script(dir: &Path) -> PathBuf {
         "eval \"$(toma init zsh)\"\n",
         "_toma_test_dump() { ",
         "print -rn -- \"$BUFFER\" > \"$TOMA_TEST_DUMP\"; ",
+        "print -rn -- \"${TOMA_ROLE:-}|${TOMA_MODEL:-}\" > \"$TOMA_TEST_META\"; ",
         "}\n",
         "zle -N _toma_test_dump\n",
-        "bindkey '^X^D' _toma_test_dump\n",
+        "bindkey '^X^B' _toma_test_dump\n",
         "_toma_test_seed() { ",
         "IFS= read -r -d '' BUFFER < \"$TOMA_TEST_SEED\" || true; ",
         "CURSOR=$#BUFFER; ",

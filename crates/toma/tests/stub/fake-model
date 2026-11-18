@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Scripted stand-in CLI for `lines` backend end-to-end tests.
+# Args: <model> <role> <user>
+model="${1:-}"
+role="${2:-}"
+user="${3:-}"
+
+if [[ -n "${TOMA_FAKE_LOG:-}" ]]; then
+  {
+    printf 'MODEL=%s\n' "$model"
+    printf 'ROLE=%s\n' "$role"
+    printf 'USER=%s\n' "$user"
+    printf -- '---\n'
+  } >>"$TOMA_FAKE_LOG"
+fi
+
+script_file="${TOMA_FAKE_SCRIPT:-}"
+mode="normal"
+if [[ -n "$script_file" && -f "$script_file" ]]; then
+  mode="$(cat "$script_file")"
+fi
+
+case "$mode" in
+  normal)
+    printf 'du -sh config/* | sort -hr | head -n 5\n'
+    printf 'find config -type f -exec du -h {} +\n'
+    printf 'ls -lhS config\n'
+    ;;
+  refine)
+    if [[ "$user" == *"Previous command:"* ]]; then
+      printf 'fd . config -t f -x du -h\n'
+    else
+      printf 'du -sh config/*\n'
+      printf 'find config -type f\n'
+    fi
+    ;;
+  slow_cancel)
+    sleep 60 &
+    grandchild=$!
+    if [[ -n "${TOMA_FAKE_PID_FILE:-}" ]]; then
+      printf '%s %s\n' "$$" "$grandchild" >"$TOMA_FAKE_PID_FILE"
+    fi
+    printf 'streaming-partial-output\n'
+    wait "$grandchild"
+    ;;
+  fail_then_succeed)
+    marker="${TOMA_FAKE_MARKER:-/tmp/toma-fake-retry.$$}"
+    if [[ ! -f "$marker" ]]; then
+      : >"$marker"
+      printf 'rate limited 429\n' >&2
+      exit 1
+    fi
+    printf 'ls -la\n'
+    ;;
+  timeout)
+    sleep 10
+    ;;
+  *)
+    printf 'echo ok\n'
+    ;;
+esac

@@ -57,6 +57,15 @@ impl HandOff {
     ///
     /// Returns an I/O error if any field contains a NUL byte or writing fails.
     pub fn write_to(&self, path: &Path) -> io::Result<()> {
+        self.write_to_with_scrollback(path, false)
+    }
+
+    /// Write the hand-off payload and indicate whether a scrollback line was printed before exit.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if any field contains a NUL byte or writing fails.
+    pub fn write_to_with_scrollback(&self, path: &Path, scrollback: bool) -> io::Result<()> {
         for (name, val) in [("buffer", &self.buffer), ("role", &self.role), ("model", &self.model)] {
             if val.as_bytes().contains(&0) {
                 return Err(io::Error::new(
@@ -79,6 +88,9 @@ impl HandOff {
         write_record(&mut file, "role", &self.role)?;
         write_record(&mut file, "model", &self.model)?;
         write_record(&mut file, "buffer", &self.buffer)?;
+        if scrollback {
+            write_record(&mut file, "scrollback", "1")?;
+        }
         file.flush()
     }
 
