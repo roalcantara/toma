@@ -4,6 +4,7 @@ use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
+use toma_core::selection::Selection;
 use toma_core::session::{Phase, Session, Stats};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
@@ -206,6 +207,8 @@ pub struct Spent {
     pub asks: u32,
     /// Model that answered the latest of them.
     pub model: Option<String>,
+    /// Role the latest of them was asked with.
+    pub role: Option<String>,
     /// Summed tokens, when any ask reported them.
     pub tokens: Option<u64>,
     /// Summed USD cost, when any ask reported it.
@@ -215,10 +218,11 @@ pub struct Spent {
 }
 
 impl Spent {
-    /// Add one ask's stats.
-    pub fn add(&mut self, stats: &Stats) {
+    /// Add one ask's stats, with the role it was asked with.
+    pub fn add(&mut self, stats: &Stats, role: &str) {
         self.asks += 1;
         self.model = Some(stats.model.clone());
+        self.role = Some(role.to_owned());
         if let Some(tokens) = stats.tokens {
             self.tokens = Some(self.tokens.unwrap_or(0) + tokens);
         }
@@ -228,9 +232,10 @@ impl Spent {
         self.seconds += stats.seconds;
     }
 
-    /// `<provider/model> · <n> tok · $<cost> · <s>s`, plus ` · <n> asks` when there was more than one.
-    fn describe(&self, fallback_model: &str) -> String {
-        let model = self.model.as_deref().unwrap_or(fallback_model);
+    /// `<provider/model> · [<role>] · <n> tok · $<cost> · <s>s`, plus ` · <n> asks` past one.
+    fn describe(&self, fallback: &Selection) -> String {
+        let model = self.model.as_deref().unwrap_or(fallback.model.as_str());
+        let role = self.role.as_deref().unwrap_or(fallback.role.as_str());
         let tokens = self.tokens.map_or_else(|| "–".to_owned(), |n| n.to_string());
         let cost = self.cost.map_or_else(|| "–".to_owned(), |c| format!("{c:.4}"));
         let asks = if self.asks > 1 {
@@ -238,23 +243,26 @@ impl Spent {
         } else {
             String::new()
         };
-        format!("{model} · {tokens} tok · ${cost} · {:.1}s{asks}", self.seconds)
+        format!(
+            "{model} · [{role}] · {tokens} tok · ${cost} · {:.1}s{asks}",
+            self.seconds
+        )
     }
 }
 
 /// Format the sealed scrollback line: `⇒ <request> ✓ <spent>`.
 #[must_use]
-pub fn format_sealed(symbol: &str, request: &str, spent: &Spent, fallback_model: &str) -> String {
-    format!("{symbol}{request} ✓ {}", spent.describe(fallback_model))
+pub fn format_sealed(symbol: &str, request: &str, spent: &Spent, fallback: &Selection) -> String {
+    format!("{symbol}{request} ✓ {}", spent.describe(fallback))
 }
 
 /// Format the cancelled scrollback line: `⇒ <request> ✗ cancelled`, then what was spent, if anything.
 #[must_use]
-pub fn format_cancelled(symbol: &str, request: &str, spent: &Spent, fallback_model: &str) -> String {
+pub fn format_cancelled(symbol: &str, request: &str, spent: &Spent, fallback: &Selection) -> String {
     if spent.asks == 0 {
         format!("{symbol}{request} ✗ cancelled")
     } else {
-        format!("{symbol}{request} ✗ cancelled · {}", spent.describe(fallback_model))
+        format!("{symbol}{request} ✗ cancelled · {}", spent.describe(fallback))
     }
 }
 
@@ -332,6 +340,15 @@ mod tests {
         s
     }
 
+    fn fallback() -> Selection {
+        Selection {
+            roles: vec![Role::new("smol")],
+            models: vec![Model::new("x/y")],
+            role: Role::new("smol"),
+            model: Model::new("x/y"),
+        }
+    }
+
     fn stats(model: &str, tokens: u64, cost: f64, seconds: f64) -> Stats {
         Stats {
             model: model.to_owned(),
@@ -344,25 +361,25 @@ mod tests {
     #[test]
     fn spent_sums_every_ask_and_names_the_latest_model() {
         let mut spent = Spent::default();
-        spent.add(&stats("a/one", 100, 0.0001, 1.0));
-        spent.add(&stats("b/two", 20, 0.0002, 0.5));
+        spent.add(&stats("a/one", 100, 0.0001, 1.0), "smol");
+        spent.add(&stats("b/two", 20, 0.0002, 0.5), "slow");
         assert_eq!(
-            format_sealed("⇒ ", "req", &spent, "x/y"),
-            "⇒ req ✓ b/two · 120 tok · $0.0003 · 1.5s · 2 asks"
+            format_sealed("⇒ ", "req", &spent, &fallback()),
+            "⇒ req ✓ b/two · [slow] · 120 tok · $0.0003 · 1.5s · 2 asks"
         );
     }
 
     #[test]
     fn cancelled_line_shows_what_was_spent_only_after_an_answer() {
         assert_eq!(
-            format_cancelled("⇒ ", "req", &Spent::default(), "x/y"),
+            format_cancelled("⇒ ", "req", &Spent::default(), &fallback()),
             "⇒ req ✗ cancelled"
         );
         let mut spent = Spent::default();
-        spent.add(&stats("a/one", 100, 0.0001, 1.25));
+        spent.add(&stats("a/one", 100, 0.0001, 1.25), "default");
         assert_eq!(
-            format_cancelled("⇒ ", "req", &spent, "x/y"),
-            "⇒ req ✗ cancelled · a/one · 100 tok · $0.0001 · 1.2s"
+            format_cancelled("⇒ ", "req", &spent, &fallback()),
+            "⇒ req ✗ cancelled · a/one · [default] · 100 tok · $0.0001 · 1.2s"
         );
     }
 

@@ -72,6 +72,8 @@ struct AskLoop {
     untraced_chunks: usize,
     /// What every ask in this session spent, for the line left in scrollback.
     spent: Spent,
+    /// Role the running ask was sent with, recorded with its stats.
+    asked_role: String,
     /// The shell line before ⌃X⌃X, handed back on cancel: the request itself stays in scrollback.
     original_line: String,
 }
@@ -184,6 +186,7 @@ impl AskLoop {
             asked_at: Instant::now(),
             untraced_chunks: 0,
             spent: Spent::default(),
+            asked_role: String::new(),
             original_line: params.initial_line.clone(),
         }
     }
@@ -270,6 +273,7 @@ impl AskLoop {
                     "ask gen={generation} role={} model={} user={:?}",
                     ask_req.role, ask_req.model, ask_req.user
                 );
+                ask_req.role.as_str().clone_into(&mut self.asked_role);
                 let stream = backend.ask(ask_req);
                 self.asked_at = Instant::now();
                 self.active_ask = Some(ActiveAsk { generation, stream });
@@ -279,12 +283,7 @@ impl AskLoop {
             Effect::Seal { command } => {
                 self.stop_ask();
                 let session = &self.session;
-                let summary = format_sealed(
-                    &self.config.symbol,
-                    session.request(),
-                    &self.spent,
-                    session.selection().model.as_str(),
-                );
+                let summary = format_sealed(&self.config.symbol, session.request(), &self.spent, session.selection());
                 Some((Outcome::Sealed, command, summary))
             }
             Effect::Cancel { request } => Some(self.cancelled(&request)),
@@ -295,8 +294,7 @@ impl AskLoop {
     /// back to what it was before ⌃X⌃X.
     fn cancelled(&mut self, request: &str) -> Exit {
         self.stop_ask();
-        let model = self.session.selection().model.as_str();
-        let line = format_cancelled(&self.config.symbol, request, &self.spent, model);
+        let line = format_cancelled(&self.config.symbol, request, &self.spent, self.session.selection());
         (Outcome::Cancelled, self.original_line.clone(), line)
     }
 
@@ -305,7 +303,7 @@ impl AskLoop {
     fn on_ask_event(&mut self, maybe_ev: Option<(u64, BackendEvent)>) {
         if let Some((gen_id, ev)) = maybe_ev {
             if let BackendEvent::Stats(stats) = &ev {
-                self.spent.add(stats);
+                self.spent.add(stats, &self.asked_role);
             }
             if matches!(ev, BackendEvent::Delta(_)) {
                 self.untraced_chunks += 1;
