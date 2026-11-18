@@ -74,9 +74,8 @@ impl TerminalGuard {
         self.restore()?;
         if let Some(text) = line {
             let mut out = io::stdout();
-            // End on a fresh row: the zsh widget's `zle -I` redraws the prompt at the cursor row.
+            // Stay on this row: the zsh widget's `zle -I` moves below it and redraws the whole prompt.
             out.write_all(text.as_bytes())?;
-            out.write_all(b"\r\n")?;
             out.flush()?;
         }
         Ok(())

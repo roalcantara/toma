@@ -29,6 +29,8 @@ pub struct View<'a> {
     pub styles: &'a Styles,
     /// Whether the currently shown candidate is risky.
     pub risky: bool,
+    /// One-key hint shown on the answer line in place of its usual content, such as why ⌃P did nothing.
+    pub notice: Option<&'a str>,
 }
 
 /// Render the 2-line ask viewport into `frame`.
@@ -85,6 +87,12 @@ fn render_request_line(frame: &mut Frame, area: Rect, view: &View<'_>) {
 fn render_answer_line(frame: &mut Frame, area: Rect, view: &View<'_>) {
     let width = usize::from(area.width);
     let sel = view.session.selection();
+
+    if let Some(notice) = view.notice {
+        let text = truncate_with_ellipsis(&format!("{GHOST_PREFIX}{notice}"), width);
+        frame.render_widget(Paragraph::new(Span::styled(text, view.styles.ghost)), area);
+        return;
+    }
 
     match view.session.phase() {
         Phase::Editing => {}
@@ -217,6 +225,7 @@ mod tests {
             spinner_tick: 0,
             styles: &styles,
             risky,
+            notice: None,
         };
         let backend = TestBackend::new(width, 2);
         let mut terminal = Terminal::new(backend).expect("test terminal");

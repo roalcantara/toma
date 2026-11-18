@@ -1,6 +1,12 @@
 # toma zsh hook — defines widget `_toma_ask` and binds `^X^X`.
 # Runs no external process at shell startup.
 
+# Append one line to the `TOMA_LOG` trace (the same file toma writes), when it is set.
+_toma_log() {
+  [[ -n ${TOMA_LOG:-} ]] || return 0
+  print -r -- "${EPOCHREALTIME:-$EPOCHSECONDS} zsh[$$] $*" >>| "$TOMA_LOG"
+}
+
 _toma_ask() {
   emulate -L zsh
   setopt NO_XTRACE NO_VERBOSE
@@ -12,6 +18,9 @@ _toma_ask() {
   local entry key val
   local new_buffer="" has_buffer=0 scrollback=0
   local new_role="${TOMA_ROLE:-}" new_model="${TOMA_MODEL:-}"
+  # Only the trace reads these: how tall zsh believes the prompt is, and where the widget started.
+  [[ -n ${TOMA_LOG:-} ]] && _toma_log "widget start buffer=${(q+)BUFFER} cursor=$CURSOR keymap=$KEYMAP lines=$LINES columns=$COLUMNS" \
+    "role=${TOMA_ROLE:-} model=${TOMA_MODEL:-} prompt_lines=${#${(%%)PS1}//[^$'\n']/}"
 
   {
     # Clear the current prompt input line in place so `⇒ ` replaces `❯ `
@@ -26,6 +35,7 @@ _toma_ask() {
       --result="$tmp" \
       </dev/tty >/dev/tty
     rc=$?
+    _toma_log "toma exited rc=$rc result_file=${${:-$tmp}:A}"
 
     if (( rc == 0 )) && [[ -f $tmp ]]; then
       while IFS= read -r -d '' entry; do
@@ -48,6 +58,11 @@ _toma_ask() {
         esac
       done < "$tmp"
 
+      # toma left its last line on the prompt's row. `zle -I` moves below it, and zle then redraws the
+      # whole prompt there; `reset-prompt` would redraw in place, over that line and the rows above.
+      # Call it before touching BUFFER, or its refresh writes the new buffer onto toma's line.
+      (( scrollback )) && zle -I
+
       if (( has_buffer )); then
         BUFFER=$new_buffer
         CURSOR=$#BUFFER
@@ -65,10 +80,8 @@ _toma_ask() {
     [[ -e $tmp ]] && command rm -f -- "$tmp"
   }
 
-  if (( scrollback )); then
-    zle -I
-  fi
-  zle reset-prompt
+  [[ -n ${TOMA_LOG:-} ]] && _toma_log "widget end buffer=${(q+)BUFFER} role=${TOMA_ROLE:-} model=${TOMA_MODEL:-} scrollback=$scrollback"
+  (( scrollback )) || zle reset-prompt
 }
 
 zle -N _toma_ask

@@ -340,3 +340,58 @@ fn panic_restores_terminal_and_returns_request() {
     assert_eq!(zsh.dump_buffer(), "keep this line");
     assert_cooked(&zsh);
 }
+
+#[test]
+fn sealed_line_survives_a_multi_line_prompt() {
+    let env = FakeEnv::new("normal", 30, None);
+    let zsh = env.spawn(&[]);
+    // Like p10k with a blank line before a two-line prompt.
+    zsh.send_str("PS1=$'\\nUPPER_P10K\\n❯ '\n");
+    see(&zsh, "UPPER_P10K\n❯");
+
+    open_ask(&zsh, START_STATUS);
+    zsh.send_str("tall prompt request");
+    zsh.send_bytes(b"\t");
+    see(&zsh, "[1/3]");
+    zsh.send_bytes(b"\r");
+
+    see(&zsh, "UPPER_P10K\n❯ du -sh config/*");
+    std::thread::sleep(Duration::from_millis(200));
+    let screen = zsh.screen_contents();
+    assert!(
+        screen.contains("⇒ tall prompt request ✓ fake/fast"),
+        "sealed line must stay above the redrawn prompt:\n{screen}"
+    );
+    assert_eq!(zsh.dump_buffer(), "du -sh config/* | sort -hr | head -n 5");
+}
+
+#[test]
+fn trace_logs_both_sides_when_toma_log_is_set() {
+    let env = FakeEnv::new("normal", 30, None);
+    let log = env.log_path.with_file_name("trace.log");
+    let log_str = log.to_string_lossy().into_owned();
+    let zsh = env.spawn(&[("TOMA_LOG", &log_str)]);
+
+    open_ask(&zsh, START_STATUS);
+    zsh.send_str("traced request");
+    zsh.send_bytes(b"\r");
+    see(&zsh, "[1/3]");
+    zsh.send_bytes(b"\x1b");
+    see(&zsh, "✗ cancelled\nTOMA_PROMPT>");
+
+    let trace = fs::read_to_string(&log).expect("read trace");
+    for needle in [
+        "zsh[",
+        "widget start buffer=''",
+        "toma[",
+        "start line=\"\"",
+        "ask gen=1 role=smol model=fake/fast",
+        "backend gen=1",
+        "key Esc",
+        "exit outcome=Cancelled buffer=\"traced request\"",
+        "toma exited rc=0",
+        "widget end buffer='traced request'",
+    ] {
+        assert!(trace.contains(needle), "trace lacks {needle:?}:\n{trace}");
+    }
+}

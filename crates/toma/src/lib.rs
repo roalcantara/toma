@@ -8,4 +8,5 @@ pub mod context;
 pub mod handoff;
 pub mod keys;
 pub mod shell;
+pub mod trace;
 pub mod ui;
