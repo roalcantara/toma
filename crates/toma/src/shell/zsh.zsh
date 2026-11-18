@@ -80,6 +80,13 @@ _toma_ask() {
     [[ -e $tmp ]] && command rm -f -- "$tmp"
   }
 
+  # Lig (IDE-style completion popup) reports every buffer change and would pop up on the command toma
+  # just placed. Mark this buffer as already reported and close the popup; the next key reopens it.
+  if (( ${+_lig_loaded} )) && [[ -n ${TTY:-} ]]; then
+    _lig_last=$'\e]6973;B;'"${CURSOR};${BUFFER//[$'\a\e']/ }"$'\a'
+    print -rn -- $'\e]6973;H\a' >$TTY
+  fi
+
   [[ -n ${TOMA_LOG:-} ]] && _toma_log "widget end buffer=${(q+)BUFFER} role=${TOMA_ROLE:-} model=${TOMA_MODEL:-} scrollback=$scrollback"
   (( scrollback )) || zle reset-prompt
 }

@@ -28,6 +28,10 @@ case "$mode" in
     printf 'find config -type f -exec du -h {} +\n'
     printf 'ls -lhS config\n'
     ;;
+  timed)
+    sleep 0.3
+    printf 'du -sh config/* | sort -hr | head -n 5\n'
+    ;;
   refine)
     if [[ "$user" == *"Previous command:"* ]]; then
       printf 'fd . config -t f -x du -h\n'

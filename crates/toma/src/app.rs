@@ -66,6 +66,10 @@ struct AskLoop {
     panic_on_key: bool,
     /// Hint for the last key, cleared by the next one.
     notice: Option<&'static str>,
+    /// When the running ask was sent, for the elapsed seconds on the spinner line.
+    asked_at: Instant,
+    /// Streamed chunks since the last traced backend event, so the trace logs one summary line.
+    untraced_chunks: usize,
 }
 
 /// Run the interactive `toma ask` session and write its hand-off payload.
@@ -173,6 +177,8 @@ impl AskLoop {
             timeout_sleep: None,
             panic_on_key: std::env::var("TOMA_TEST_PANIC").as_deref() == Ok("1"),
             notice: None,
+            asked_at: Instant::now(),
+            untraced_chunks: 0,
         }
     }
 
@@ -195,12 +201,12 @@ impl AskLoop {
                     Effect::None
                 };
                 trace!(
-                    "key {:?} {:?} -> input={:?} effect={:?} phase={:?} selection={}·[{}]",
+                    "key {:?} {:?} -> input={:?} effect={} phase={} selection={}·[{}]",
                     key.code,
                     key.modifiers,
                     mapped,
-                    effect,
-                    self.session.phase(),
+                    effect_label(&effect),
+                    phase_label(self.session.phase()),
                     self.session.selection().model,
                     self.session.selection().role
                 );
@@ -260,6 +266,7 @@ impl AskLoop {
                     ask_req.role, ask_req.model, ask_req.user
                 );
                 let stream = backend.ask(ask_req);
+                self.asked_at = Instant::now();
                 self.active_ask = Some(ActiveAsk { generation, stream });
                 self.timeout_sleep = Some(Box::pin(tokio::time::sleep_until(Instant::now() + self.config.timeout)));
                 None
@@ -283,20 +290,29 @@ impl AskLoop {
         }
     }
 
-    /// Apply one backend event, or the stream's end, and drop the ask once it is no longer pending.
+    /// Apply one backend event, or the stream's end. The stream stays open after the answer, because
+    /// backends send their stats last; only the timeout stops once nothing is pending.
     fn on_ask_event(&mut self, maybe_ev: Option<(u64, BackendEvent)>) {
         if let Some((gen_id, ev)) = maybe_ev {
-            trace!("backend gen={gen_id} {ev:?}");
+            if matches!(ev, BackendEvent::Delta(_)) {
+                self.untraced_chunks += 1;
+            } else {
+                self.trace_chunks(gen_id);
+                trace!("backend gen={gen_id} {ev:?}");
+            }
             self.session.on_backend(gen_id, ev);
-            if !matches!(self.session.phase(), Phase::Asking { .. }) {
-                self.stop_ask();
+            match self.session.phase() {
+                Phase::Asking { .. } => {}
+                Phase::Failed { .. } => self.stop_ask(),
+                _ => self.timeout_sleep = None,
             }
         } else {
-            trace!("backend stream ended phase={:?}", self.session.phase());
             let gen_id = self
                 .active_ask
                 .as_ref()
                 .map_or(self.session.generation(), |a| a.generation);
+            self.trace_chunks(gen_id);
+            trace!("backend stream ended phase={}", phase_label(self.session.phase()));
             self.stop_ask();
             if matches!(self.session.phase(), Phase::Asking { .. }) {
                 self.session.on_backend(
@@ -304,6 +320,17 @@ impl AskLoop {
                     BackendEvent::Failed("backend ended without response".to_owned()),
                 );
             }
+        }
+    }
+
+    fn trace_chunks(&mut self, gen_id: u64) {
+        if self.untraced_chunks > 0 {
+            trace!(
+                "backend gen={gen_id} streamed {} chunks, {} chars so far",
+                self.untraced_chunks,
+                self.session.streamed().chars().count()
+            );
+            self.untraced_chunks = 0;
         }
     }
 
@@ -411,6 +438,40 @@ fn init_backend(config: &Config, cli_role: &str, cli_model: &str) -> (Option<Bac
     (Some(backend), selection, None)
 }
 
+/// A one-word phase for the trace, with the shown alternative when answered.
+fn phase_label(phase: &Phase) -> String {
+    match phase {
+        Phase::Editing => "Editing".to_owned(),
+        Phase::Asking { .. } => "Asking".to_owned(),
+        Phase::Answered {
+            candidates,
+            index,
+            stats,
+            ..
+        } => format!(
+            "Answered[{}/{}]{}",
+            index + 1,
+            candidates.len(),
+            if stats.is_some() { "+stats" } else { "" }
+        ),
+        Phase::Failed { message, .. } => format!("Failed({message:?})"),
+    }
+}
+
+/// The effect for the trace, leaving out the request text the trace already holds.
+fn effect_label(effect: &Effect) -> String {
+    match effect {
+        Effect::Ask {
+            generation, previous, ..
+        } => {
+            format!("Ask(gen={generation}, refine={})", previous.is_some())
+        }
+        Effect::Seal { command } => format!("Seal({command:?})"),
+        Effect::Cancel { .. } => "Cancel".to_owned(),
+        other => format!("{other:?}"),
+    }
+}
+
 /// Why a role or model key changed nothing: the backend offers only one choice.
 fn single_choice_notice(input: Option<&Input>, selection: &Selection) -> Option<&'static str> {
     match input {
@@ -447,6 +508,7 @@ fn draw_frame(guard: &mut TerminalGuard, ask: &AskLoop, spinner_tick: usize) -> 
         styles: &config.style,
         risky,
         notice: *notice,
+        elapsed_secs: ask.asked_at.elapsed().as_secs(),
     };
     guard.terminal_mut().draw(|frame| render(frame, &view))?;
     Ok(())

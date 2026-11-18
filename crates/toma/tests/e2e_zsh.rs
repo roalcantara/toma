@@ -395,3 +395,23 @@ fn trace_logs_both_sides_when_toma_log_is_set() {
         assert!(trace.contains(needle), "trace lacks {needle:?}:\n{trace}");
     }
 }
+
+#[test]
+fn sealed_line_carries_the_backend_stats() {
+    let (_env, zsh) = ask_with("timed", "timed request", b"\t");
+    see(&zsh, "[1/1]");
+    // Stats come after the answer; give them a moment, as a person would.
+    std::thread::sleep(Duration::from_millis(200));
+    zsh.send_bytes(b"\r");
+
+    see(&zsh, "TOMA_PROMPT> du -sh config/*");
+    let screen = zsh.screen_contents();
+    let sealed = screen
+        .lines()
+        .find(|l| l.contains("⇒ timed request ✓"))
+        .unwrap_or_else(|| panic!("no sealed line:\n{screen}"));
+    assert!(
+        !sealed.ends_with("· 0.0s"),
+        "seconds must come from the backend's stats: {sealed}"
+    );
+}

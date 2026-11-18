@@ -31,6 +31,8 @@ pub struct View<'a> {
     pub risky: bool,
     /// One-key hint shown on the answer line in place of its usual content, such as why ⌃P did nothing.
     pub notice: Option<&'a str>,
+    /// Whole seconds since the running ask was sent, shown next to the spinner.
+    pub elapsed_secs: u64,
 }
 
 /// Render the 2-line ask viewport into `frame`.
@@ -97,15 +99,23 @@ fn render_answer_line(frame: &mut Frame, area: Rect, view: &View<'_>) {
     match view.session.phase() {
         Phase::Editing => {}
         Phase::Asking { .. } => {
-            let model = view.session.answering_model().unwrap_or(sel.model.as_str());
             let glyph = spinner::frame(view.spinner_tick);
-            let stream = collapse_whitespace(view.session.streamed());
-            let raw = if stream.is_empty() {
-                format!("{GHOST_PREFIX}{glyph} {model}")
+            let mut head = format!("{GHOST_PREFIX}{glyph} {}s", view.elapsed_secs);
+            // The status line already names the chosen model; repeat it only after a fallback.
+            if let Some(answering) = view.session.answering_model()
+                && answering != sel.model.as_str()
+            {
+                head = format!("{head} · {answering}");
+            }
+            let stream = collapse_whitespace(&view.session.streamed().replace("**", ""));
+            let text = if stream.is_empty() {
+                truncate_with_ellipsis(&head, width)
             } else {
-                format!("{GHOST_PREFIX}{glyph} {model} · {stream}")
+                // Show the newest text so the line visibly moves while the model thinks.
+                let room = width.saturating_sub(head.width() + 3);
+                format!("{head} · {}", tail_with_ellipsis(&stream, room))
             };
-            let text = truncate_with_ellipsis(&raw, width);
+            let text = truncate_with_ellipsis(&text, width);
             frame.render_widget(Paragraph::new(Span::styled(text, view.styles.ghost)), area);
         }
         Phase::Answered { candidates, index, .. } => {
@@ -141,6 +151,27 @@ fn render_answer_line(frame: &mut Frame, area: Rect, view: &View<'_>) {
 
 fn collapse_whitespace(input: &str) -> String {
     input.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Keep the end of `input` within `max_width` columns, marking the cut with a leading `…`.
+fn tail_with_ellipsis(input: &str, max_width: usize) -> String {
+    if input.width() <= max_width {
+        return input.to_owned();
+    }
+    if max_width == 0 {
+        return String::new();
+    }
+    let mut kept: Vec<char> = Vec::new();
+    let mut used = 1usize; // the leading ellipsis
+    for c in input.chars().rev() {
+        let w = c.width().unwrap_or(0);
+        if used + w > max_width {
+            break;
+        }
+        used += w;
+        kept.push(c);
+    }
+    std::iter::once('…').chain(kept.into_iter().rev()).collect()
 }
 
 fn truncate_with_ellipsis(input: &str, max_width: usize) -> String {
@@ -226,6 +257,7 @@ mod tests {
             styles: &styles,
             risky,
             notice: None,
+            elapsed_secs: 3,
         };
         let backend = TestBackend::new(width, 2);
         let mut terminal = Terminal::new(backend).expect("test terminal");
@@ -250,17 +282,21 @@ mod tests {
         insta::assert_snapshot!(out);
     }
 
-    #[test]
-    fn state_2_asking_with_stream() {
+    /// A session asking, with `answering` reported and `deltas` streamed.
+    fn asking_session(answering: &str, deltas: &[&str]) -> Session {
         let mut s = sample_session("show the 5 biggest files");
         let _ = s.on_input(Input::Enter);
-        s.on_backend(
-            1,
-            BackendEvent::Answering {
-                model: "deepseek/deepseek-v4-flash".to_owned(),
-            },
-        );
-        s.on_backend(1, BackendEvent::Delta("du -sh config/* | sort".to_owned()));
+        let model = answering.to_owned();
+        s.on_backend(1, BackendEvent::Answering { model });
+        for delta in deltas {
+            s.on_backend(1, BackendEvent::Delta((*delta).to_owned()));
+        }
+        s
+    }
+
+    #[test]
+    fn state_2_asking_with_stream() {
+        let s = asking_session("deepseek/deepseek-v4-flash", &["du -sh config/* | sort"]);
         let (out, _) = draw_session(80, &s, false);
         insta::assert_snapshot!(out);
     }
@@ -292,6 +328,36 @@ mod tests {
         let (out, buf) = draw_session(80, &s, true);
         assert_eq!(buf[(0, 1)].style().fg, Styles::default().warn.fg);
         insta::assert_snapshot!(out);
+    }
+
+    #[test]
+    fn asking_shows_newest_stream_text_and_hides_the_chosen_model() {
+        let s = asking_session(
+            "deepseek/deepseek-v4-flash",
+            &[
+                "**Planning** first words ",
+                "then a long tail of reasoning that ends here",
+            ],
+        );
+        let (out, _) = draw_session(40, &s, false);
+        let answer = out.lines().nth(1).unwrap_or_default();
+        assert!(answer.contains("3s"), "{answer}");
+        assert!(answer.trim_end().ends_with("ends here"), "{answer}");
+        assert!(
+            !answer.contains("deepseek"),
+            "chosen model is on the status line: {answer}"
+        );
+        assert!(!answer.contains("**"), "{answer}");
+    }
+
+    #[test]
+    fn asking_names_the_answering_model_after_a_fallback() {
+        let s = asking_session("google/fallback", &[]);
+        let (out, _) = draw_session(80, &s, false);
+        assert!(
+            out.lines().nth(1).unwrap_or_default().contains("google/fallback"),
+            "{out}"
+        );
     }
 
     #[test]

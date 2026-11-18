@@ -1,6 +1,7 @@
 ---
 source: crates/toma/src/ui/render.rs
+assertion_line: 297
 expression: out
 ---
 ⇒ show the 5 biggest files             ask · deepseek/deepseek-v4-flash · [smol]
-❯ ⠋ deepseek/deepseek-v4-flash · du -sh config/* | sort
+❯ ⠋ 3s · du -sh config/* | sort
