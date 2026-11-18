@@ -1,6 +1,9 @@
 //! Pure domain logic for `toma`.
 
-/// Tagline returned by the core domain placeholder until the session state machine lands.
+pub mod selection;
+pub mod session;
+
+/// Tagline shown in CLI help and metadata.
 #[must_use]
 pub const fn tagline() -> &'static str {
     "toma aí — your command"
