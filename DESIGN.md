@@ -1,5 +1,8 @@
 # Design
 
+> **Redesign in progress (D9, layout and colours):** [`docs/design/d9-brief.md`](docs/design/d9-brief.md) wins over
+> this file wherever they differ. This file describes what is built today.
+
 Exact visual states, copy, and styles for `toma`. Example request:
 `show the 5 biggest files under config, human sizes`.
 
