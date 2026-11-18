@@ -31,6 +31,25 @@ everything else in this repository.** Run prompts are at the end; the owner asks
   (a faint background derived from the terminal background). Roles are what lets toma follow any terminal theme.
 - In your reply: the concept's name, one sentence on its idea, and its trade-off.
 
+## Owner review of Run 1 (rules for every run)
+
+These four rules come from the owner's review of Run 1 ("Masthead") and bind every run, Run 1's revision
+included. Where they differ from anything below, they win.
+
+1. **"More than one" is one compact mark, never one mark per item.** Dots per model break with 20 models and push
+   the status line past the edge. Use a fixed-width mark such as `2/6` or `‹›` beside the backend, model or role,
+   or none when there is only one. The status line uses the short model name and never touches the right edge.
+2. **The prompt input is Markdown source.** Markers stay visible, dimmed, and their content is styled: `` `.git` ``
+   keeps its backticks, `**bold**` its asterisks, a list its `- `. Hiding markers makes the cursor jump over
+   invisible cells. `@file`, `/skill` and `#command` tokens stay as typed, styled as tokens.
+3. **The footer has fixed slots in a fixed order.** Slot 1 is the main action, and only its label changes (ask,
+   accept, pick); then cycle, then switch (⌃B ⌃T ⌃R), then `esc` (always last); stats on the right. At most five
+   slots. A slot that does not apply is left out, but the rest keep their order. No filler such as "any other key
+   keeps editing".
+4. **Everything reads left to right**, the summary included: the request first, then model:role and stats on the
+   same line when they fit, otherwise on the next line, indented under the request. Nothing is right-aligned except
+   the live stats in the footer.
+
 ## Shared context
 
 ```text
