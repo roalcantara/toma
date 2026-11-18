@@ -13,5 +13,34 @@ if [[ "${1:-}" == "config" && "${2:-}" == "get" ]]; then
   exit 1
 fi
 
+if [[ -n "${TOMA_STUB_ARGV_FILE:-}" ]]; then
+  printf '%s\n' "$@" >"$TOMA_STUB_ARGV_FILE"
+fi
+
+if [[ -n "${TOMA_STUB_STDIN_FILE:-}" ]]; then
+  if [[ /dev/fd/0 -ef /dev/null ]]; then
+    printf 'devnull\n' >"$TOMA_STUB_STDIN_FILE"
+  else
+    printf 'other\n' >"$TOMA_STUB_STDIN_FILE"
+  fi
+fi
+
+fixture="${TOMA_STUB_FIXTURE:-}"
+if [[ "$fixture" == "hang" ]]; then
+  sleep 60 &
+  grandchild=$!
+  if [[ -n "${TOMA_STUB_PID_FILE:-}" ]]; then
+    printf '%s %s\n' "$$" "$grandchild" >"$TOMA_STUB_PID_FILE"
+  fi
+  printf '{"type":"message_start","message":{"role":"assistant","provider":"stub","model":"hang"}}\n'
+  wait "$grandchild"
+  exit 0
+fi
+
+if [[ -n "$fixture" && -f "$fixture" ]]; then
+  cat "$fixture"
+  exit 0
+fi
+
 echo "unsupported stub invocation: $*" >&2
 exit 2

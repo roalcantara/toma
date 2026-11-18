@@ -14,17 +14,21 @@ workspace = true
 clap.workspace = true
 crossterm.workspace = true
 dirs.workspace = true
+futures-core.workspace = true
+nix.workspace = true
 ratatui.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 toma-core.workspace = true
 toml.workspace = true
 unicode-width.workspace = true
 
 [dev-dependencies]
+futures-util.workspace = true
 insta.workspace = true
 portable-pty.workspace = true
-tempfile.workspace = true
 vt100.workspace = true

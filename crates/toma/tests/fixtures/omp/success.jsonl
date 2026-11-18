@@ -1,0 +1,18 @@
+{"type":"session","version":3,"id":"01a1ec00-9527-72e4-be85-182e72fc775b","timestamp":"2026-11-18T00:13:43.591Z","cwd":"/Users/roalcantara/Work/toma"}
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"list files sorted by size"}],"attribution":"user","timestamp":1794960823837}}
+{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"list files sorted by size"}],"attribution":"user","timestamp":1794960823837}}
+{"type":"message_start","message":{"role":"assistant","content":[],"api":"openai-responses","provider":"github-copilot","model":"mai-code-1.1-flash","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"stopReason":"stop","timestamp":1794960823864}}
+{"type":"message_update","assistantMessageEvent":{"type":"thinking_start","contentIndex":0}}
+{"type":"message_update","assistantMessageEvent":{"type":"thinking_end","contentIndex":0,"content":""}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_start","contentIndex":1}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":1,"delta":"ls"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":1,"delta":" -"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":1,"delta":"lh"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":1,"delta":"S"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":1,"delta":" ."}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_end","contentIndex":1,"content":"ls -lhS ."}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"thinking","thinking":""},{"type":"text","text":"ls -lhS ."}],"api":"openai-responses","provider":"github-copilot","model":"mai-code-1.1-flash","usage":{"input":195,"output":23,"cacheRead":0,"cacheWrite":0,"totalTokens":218,"cost":{"input":0.000039,"output":0.0000276,"cacheRead":0,"cacheWrite":0,"total":0.0000666}},"stopReason":"stop","timestamp":1794960823864,"duration":1535.887167,"ttft":1406.167917,"completedAt":1794960825400}}
+{"type":"turn_end","message":{"role":"assistant","content":[{"type":"text","text":"ls -lhS ."}],"provider":"github-copilot","model":"mai-code-1.1-flash"},"toolResults":[]}
+{"type":"agent_end","messages":[],"isTerminal":true,"yielded":true}

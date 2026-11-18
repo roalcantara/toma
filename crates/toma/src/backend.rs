@@ -1,15 +1,17 @@
 //! Backend dispatch over configured wire formats.
 
 pub mod omp_json;
+pub mod process;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use toma_core::backend::{BackendError, BackendSettings};
+use toma_core::backend::{AskRequest, BackendError, BackendSettings};
 use toma_core::selection::{Model, Role};
 
 use crate::config::{BackendEntry, Format};
 use omp_json::OmpJson;
+use process::AskStream;
 
 /// Concrete backend selected from `config.toml`.
 #[derive(Debug)]
@@ -36,6 +38,14 @@ impl Backend {
                 Ok(Self::OmpJson(OmpJson::new(program, extra_models, thinking)))
             }
             Format::Lines => Err(BackendError::Unavailable("lines backend not yet wired".to_owned())),
+        }
+    }
+
+    /// Launch an asynchronous ask against the selected backend.
+    #[must_use]
+    pub fn ask(&self, req: AskRequest) -> AskStream {
+        match self {
+            Self::OmpJson(b) => b.ask(req),
         }
     }
 }

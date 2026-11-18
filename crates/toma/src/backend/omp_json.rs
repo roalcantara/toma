@@ -1,5 +1,7 @@
 //! `omp-json` backend: reads omp's configuration and builds temporary role overlays.
 
+pub mod ask;
+pub mod events;
 pub mod overlay;
 pub mod settings;
 
