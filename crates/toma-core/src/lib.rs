@@ -1,5 +1,9 @@
 //! Pure domain logic for `toma`.
 
+pub mod backend;
+pub mod cleanup;
+pub mod prompt;
+pub mod risky;
 pub mod selection;
 pub mod session;
 
