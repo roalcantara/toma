@@ -232,7 +232,7 @@ impl Spent {
         self.seconds += stats.seconds;
     }
 
-    /// `<provider/model> · [<role>] · <n> tok · $<cost> · <s>s`, plus ` · <n> asks` past one.
+    /// `<provider/model>:<role> · <n> tok · $<cost> · <s>s`, plus ` · <n> asks` past one.
     fn describe(&self, fallback: &Selection) -> String {
         let model = self.model.as_deref().unwrap_or(fallback.model.as_str());
         let role = self.role.as_deref().unwrap_or(fallback.role.as_str());
@@ -243,10 +243,7 @@ impl Spent {
         } else {
             String::new()
         };
-        format!(
-            "{model} · [{role}] · {tokens} tok · ${cost} · {:.1}s{asks}",
-            self.seconds
-        )
+        format!("{model}:{role} · {tokens} tok · ${cost} · {:.1}s{asks}", self.seconds)
     }
 }
 
@@ -365,7 +362,7 @@ mod tests {
         spent.add(&stats("b/two", 20, 0.0002, 0.5), "slow");
         assert_eq!(
             format_sealed("⇒ ", "req", &spent, &fallback()),
-            "⇒ req ✓ b/two · [slow] · 120 tok · $0.0003 · 1.5s · 2 asks"
+            "⇒ req ✓ b/two:slow · 120 tok · $0.0003 · 1.5s · 2 asks"
         );
     }
 
@@ -379,7 +376,7 @@ mod tests {
         spent.add(&stats("a/one", 100, 0.0001, 1.25), "default");
         assert_eq!(
             format_cancelled("⇒ ", "req", &spent, &fallback()),
-            "⇒ req ✗ cancelled · a/one · [default] · 100 tok · $0.0001 · 1.2s"
+            "⇒ req ✗ cancelled · a/one:default · 100 tok · $0.0001 · 1.2s"
         );
     }
 

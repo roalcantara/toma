@@ -247,7 +247,7 @@ fn state_6_enter_seals_and_prints_line() {
     see(&zsh, "TOMA_PROMPT> du -sh config/*");
     let screen = zsh.screen_contents();
     assert!(
-        screen.contains("⇒ unique request text xyz ✓ fake/fast · [smol] · – tok · $– ·"),
+        screen.contains("⇒ unique request text xyz ✓ fake/fast:smol · – tok · $– ·"),
         "sealed line should stay in scrollback above the prompt: {screen}"
     );
     assert_eq!(zsh.dump_buffer(), "du -sh config/* | sort -hr | head -n 5");
@@ -428,7 +428,7 @@ fn cancel_after_an_answer_shows_what_was_spent() {
     std::thread::sleep(Duration::from_millis(200));
     zsh.send_bytes(b"\x1b");
 
-    see(&zsh, "⇒ timed request ✗ cancelled · fake/fast · [smol] · – tok · $– · ");
+    see(&zsh, "⇒ timed request ✗ cancelled · fake/fast:smol · – tok · $– · ");
     see(&zsh, "s\nTOMA_PROMPT>");
     assert_eq!(zsh.dump_buffer(), "");
 }
