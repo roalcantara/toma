@@ -1,304 +1,145 @@
-# D9 design brief for Claude Design
+# D9 design brief: how toma looks
 
-Status: the brief for the D9 design round (layout and colours), 2026-11-18. **For this round it wins over
-everything else in this repository.** Run prompts are at the end; the owner asks for one run at a time.
+Date: 2026-11-18 (rewritten the same day) · Status: **open design round** · For design tools (Stitch, Claude
+Design) and agents. **For this round it wins over `DESIGN.md`, `CONTEXT.md` and `PRODUCT.md`**, which describe
+today's build. Source copy: the dots repo, `docs/superpowers/specs/2026-11-18-toma-d9-brief.md`.
 
-## Read first
+> **Why this was rewritten.** The first version piled up principles, a fixed layout template, a list of design
+> dimensions, three rounds of rules and fixed screens. Every proposal built on it, ours and the external tools',
+> came out as the same few arrangements, and the owner rejected them as unclear, not pretty, or not new. This
+> version keeps only what is truly settled and opens everything else.
 
-| File                                                                                                     | Why                                                                                                                                                                                                                                                                           |
-| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| This brief                                                                                               | The elements, keys, screens and rules of the redesign.                                                                                                                                                                                                                        |
-| [`terminal.html`](terminal.html), [`terminal.png`](terminal.png)                                         | The Ghostty window every screen is drawn in.                                                                                                                                                                                                                                  |
-| [`DESIGN.md`](../../DESIGN.md), [`CONTEXT.md`](../../CONTEXT.md)                                         | What is built **today**, before this redesign. Where they differ from this brief, the brief wins: keys (⌃P, ⌃T, Enter accepting and Tab refining are replaced), words (alternative → suggestion, request line → prompt input), and single-line alternatives (now multi-line). |
-| [`PRODUCT.md`](../../PRODUCT.md)                                                                         | Principles that still hold: inline, never modal (a frame drawn in the shell's rows is still inline); never lose typed text; never run model output.                                                                                                                           |
-| [`crates/toma/src/ui/render.rs`](../../crates/toma/src/ui/render.rs) and `crates/toma/src/ui/snapshots/` | How screens are drawn today, cell by cell: what ratatui gives you.                                                                                                                                                                                                            |
-| [`crates/toma/src/config.rs`](../../crates/toma/src/config.rs) (`[style]`)                               | Today's colour slots; the roles below replace and extend them.                                                                                                                                                                                                                |
-| [`crates/toma-core/src/risky.rs`](../../crates/toma-core/src/risky.rs)                                   | What counts as a risky command.                                                                                                                                                                                                                                               |
-| [`TODO.md`](../../TODO.md)                                                                               | The roadmap behind WHAT COMES LATER.                                                                                                                                                                                                                                          |
+## GOAL: the only hard limit
 
-## Output (every run)
+> A consistent, good, simple and beautiful UI/UX that wastes neither screen space nor the user's time.
 
-- Write **only** under `tmp/design/run-<n>/` (gitignored). Change nothing else: no source code, no docs, no
-  config, no commits.
-- `screens.json`: `{"name", "idea", "tradeoff", "screens": {"S1": [...], ..., "S12": [...]}}`. Each screen is
-  exactly 16 rows; each row is a list of spans `{"t": text, "fg": role, "bg": role, "m": [modifiers]}`, where `fg`
-  and `bg` are colour **roles** (below), never hex, and `null` means the terminal default. Rows 1 and 2 hold the
-  prompt exactly as given. A row's width, counting a wide glyph as two cells, is at most 90.
-- `index.html`: self-contained (fonts may load from Google Fonts), it draws `screens.json`'s screens inside the
-  Ghostty window, maps roles to the Catppuccin Mocha hex values below, and shows the screen named in the URL
-  hash (`index.html#S6`; `S1` by default), with a row of buttons above the window to switch screens.
-- Colour roles: `text`, `dim`, `accent1` (blue), `accent2` (pink), `accent3` (teal), `warn`, `error`, `ok`, `band`
-  (a faint background derived from the terminal background). Roles are what lets toma follow any terminal theme.
-- In your reply: the concept's name, one sentence on its idea, and its trade-off.
+Everything else is a means to the GOAL and is **negotiable**: rows, overlays, motion, alignment, where anything
+sits, what it says. A proposal that breaks an earlier preference just names it ("breaks: no overlays").
 
-## Owner review of Run 1 (rules for every run)
+## Safety: never broken
 
-These four rules come from the owner's review of Run 1 ("Masthead") and bind every run, Run 1's revision
-included. Where they differ from anything below, they win.
+- Never run model output: accepting only puts the command on the user's zsh line.
+- Never lose the user's typed text, on any exit path.
+- Start no process at shell start.
+- Nothing that would run may be hidden before accept: the whole command is visible.
 
-1. **"More than one" is one compact mark, never one mark per item.** Dots per model break with 20 models and push
-   the status line past the edge. Use a fixed-width mark such as `2/6` or `‹›` beside the backend, model or role,
-   or none when there is only one. The status line uses the short model name and never touches the right edge.
-2. **The prompt input is Markdown source.** Markers stay visible, dimmed, and their content is styled: `` `.git` ``
-   keeps its backticks, `**bold**` its asterisks, a list its `- `. Hiding markers makes the cursor jump over
-   invisible cells. `@file`, `/skill` and `#command` tokens stay as typed, styled as tokens.
-3. **The footer has fixed slots in a fixed order.** Slot 1 is the main action, and only its label changes (ask,
-   accept, pick); then cycle, then switch (⌃B ⌃T ⌃R), then `esc` (always last); stats on the right. At most five
-   slots. A slot that does not apply is left out, but the rest keep their order. No filler such as "any other key
-   keeps editing".
-4. **Everything reads left to right**, the summary included: the request first, then model:role and stats on the
-   same line when they fit, otherwise on the next line, indented under the request. Nothing is right-aligned except
-   the live stats in the footer.
+## The product, in short
 
-## Shared context
+toma is a zsh companion (Rust, ratatui). At the prompt the user presses ⌃X⌃X, types a request in plain English,
+toma asks an AI model (through omp), and shows a suggested shell command, one of up to N alternatives. Today it
+draws inline under the prompt in about five rows: status (backend · model · role), the prompt input, the
+suggestion, and a footer of keys and stats (tokens, cost, seconds). That is today's build, not a template.
 
-```text
-toma is a small companion for the zsh command line. You type what you want in plain English, it asks an AI
-model, and it proposes a shell command. It never runs anything: the command lands on your normal prompt, where you
-can edit it or press Enter to run it yourself. It must feel like a native shell plugin, not a separate app.
+**Target environment:** the owner's setup only (Ghostty 1.4, zsh 5.9, Powerlevel10k, Lig). tmux and other
+terminals are not goals until toma is ready and useful.
 
-=== THE MEDIUM: A TERMINAL, DRAWN CELL BY CELL ===
-toma is built with Rust and ratatui (an inline viewport). Design screens that ratatui can reproduce exactly.
-- Build the prototype in HTML on a CHARACTER GRID: every screen is exactly 90 columns x 16 rows of monospace cells
-  (JetBrains Mono, one character per cell), drawn inside the Ghostty window of docs/design/terminal.html
-  (picture: terminal.png). Reuse its CSS for the frame: title bar, traffic lights, cyan focus glow, background
-  #111116.
-- A cell has one glyph, a foreground colour, a background colour, and these modifiers only: bold, dim, italic,
-  underline, reversed, crossed-out. Nothing is smaller than a cell: no pixel padding, no line height, no font
-  sizes, no shadows, gradients, blur, transparency, or CSS borders and rounded rectangles.
-- Shapes come only from Unicode glyphs: box drawing (including rounded corners ╭╮╰╯ and dashed lines ┄┆),
-  blocks (▎▌█), powerline separators. A border costs a whole row or column. Prefer single-width symbols; emoji
-  take two cells.
-- Rows 1-2 are the user's Powerlevel10k prompt: "~/dots main" on the left, "22:41:12" on the right. Row 2 ends in
-  "❯". toma takes over from row 2 (the ❯ line) downwards. It never draws above it and never floats over text: no
-  overlays, pop-ups or dialogs. It grows downwards only, and uses as few rows as each state needs.
-- Check every row: no row may be wider than 90 cells.
-- Each screen is a static frame; no animation in this round.
+## Settled behaviour (how it works, not how it looks)
 
-=== THE ELEMENTS ===
-1. The prompt input: the user's request in their own words, typed where the shell prompt line was. It is an
-   EDITOR, and it grows:
-   - Multi-line: ⌥Enter adds a line; a long line wraps. It can grow to 3+ lines without the layout around it
-     breaking.
-   - The arrow keys and End edit it (move along a line, ↑ ↓ between lines); they never accept or cycle anything,
-     except where they would otherwise do nothing or a list is open (see THE KEYS).
-   - History hint: as the user types, a completion from their past requests appears as ghost text after the
-     cursor, ONLY when the cursor is at the very end of the prompt input. There, → or End accepts it; anywhere
-     else they move the cursor and no ghost text shows. It must look different from a suggestion, which is also a
-     proposal.
-   - Autocomplete: typing @ (a file), / (a skill) or # (a shell command) opens a short list of matches. toma
-     cannot draw over text, so the list takes real rows under the cursor and pushes everything below it down.
-     While the list is open, ↑ ↓ (or ⌃N ⌃P) move in it, Tab or Enter picks, Esc closes it; once it closes, ↑ ↓
-     move between request lines again. The open list must look clearly in charge of ↑ ↓ (a selected row, a
-     border or band), so the user knows the arrows are not moving the cursor.
-   - The same list look is reused later for history search and for model and role pickers.
-   - References and Markdown: a picked @file, /skill or #command becomes a highlighted token inside the request;
-     `code` and **bold** in the request render as Markdown.
-2. The backend, the model answering, and its role. The backend is how toma reaches models: native, omp or llm.
-   A role is a speed/cost profile: smol, default or slow.
-   - Model names are long. Design for both of these, at full length and in the layout's shortened form, if it
-     has one (for example "mai-flash-1.1"):
-       github-copilot/mai-code-1.1-flash      (33 cells)
-       google-antigravity/gemini-3.8-flash    (35 cells)
-   - The same model can come from two providers (opencode-zen/deepseek-v4-flash and deepseek/deepseek-v4-flash),
-     so a shortened name must still tell the providers apart (for example a provider initial or icon).
-   - ⌃B cycles backends, ⌃T cycles models and ⌃R cycles roles, but ONLY when more than one is available. When
-     it can cycle, the screen must convey "there are more" (for example, a position like 2/4, arrows or dots:
-     your call). When there is only one, it shows no cycling affordance and no key.
-3. Thinking: while the model works, it shows the elapsed seconds and the tokens streamed, once each, never twice.
-   - The model's reasoning text streams in. It is COLLAPSED by default (at most one line, or just an indicator),
-     and ⌃O EXPANDS it to show several lines; ⌃O again collapses it. Expanded reasoning pushes the rows below it
-     down. The screen must show that it can be expanded.
-4. The suggestions: up to 5 alternative commands, one shown at a time, with a counter (1 of 3).
-   - A suggestion can be MULTI-LINE: a long command wraps, and a script has several real lines, kept as lines
-     when it lands on the shell prompt. Show both.
-   - The whole command is ALWAYS shown, never cut with "…": the part that would be hidden may be what matters
-     (a trailing "| xargs rm"). Wrapped rows break at spaces and the area grows with the answer.
-   - The counter appears once, in one predictable place, never at the end of the command. (Today it sits before
-     the command: "[1/3] du -sh ...".)
-   - A suggestion is a proposal, not yet typed: dimmed, never bold, and never mistaken for the request. Always
-     one blank row between the prompt input and the suggestion.
-   - STALE: when the user edits the prompt input after an answer, the suggestions are stale (shown dimmer still)
-     and cannot be accepted until Enter asks again.
-5. Messages: a risky-command warning (rm -rf and the like), errors (429 usage limit), short notices. Each one uses
-   colour AND a shape or word, so it still reads without colour. A risky answer is coloured in the theme's
-   warning colour (as the shell colours it after Enter), plus its shape.
-   - With only one backend, model or role, ⌃B, ⌃T or ⌃R shows a short notice ("only one model; add more in
-     omp's enabledModels") instead of doing nothing.
-6. The footer: a row at the bottom showing the keys that work RIGHT NOW. It changes with the state (typing,
-   thinking, an answer, a stale answer, the autocomplete list open, "Esc again to exit"), and never offers a key
-   that would do nothing. The live stats (tokens, cost, seconds) may sit on its right. It stays in the same place
-   relative to the rows above it on every screen.
-7. The summary: when toma ends, its rows disappear and one line stays in the scrollback: the request and what it
-   cost (model:role, tokens, USD cost, seconds), or that it was cancelled.
-8. Settings cue: toma draws at once when opened, while its settings (which model, which role) load in the
-   background, first from a cache, then refreshed. A small cue tells "loading", "from cache" and "ready" apart,
-   and the model and role fill in (or change) when they arrive. It must be quiet: it shows for a fraction of a
-   second most of the time.
+- **Validity:** every Enter starts a new ask with a number `ASK`; a reply records the ask it answers.
+  `VALID() = ASK != null && ERROR == null && SUGGESTION.ask == ASK`. There is no stale state to show.
+- **The last reply stays on screen** while the user edits, while a new ask thinks, and after an error.
+- **Suggestions are always dimmed**, valid or not; dimming never signals validity.
+- **⌃Enter:** if `VALID()`, the shell line gets the shown command; otherwise it gets the request back. The footer
+  offers `⌃⏎ accept` only when it would work.
+- **Tab / ⇧Tab only browse** the N alternatives of one reply (one call returns all N, best first); never an ask.
+- **One backend today.** omp already falls back between models, so an error on screen means every model was tried.
+  ⌃B and cross-backend fallback are future work: do not design for them.
+- **Notices** exist only because of D6 ("only one model" when cycling with one choice).
+- **Keys:** (⌃X⌃X start, Enter ask, ⌥Enter new line, ⌃Enter accept, Tab browse, ⌃T model, ⌃R role,
+  ⌃O thinking, Esc stop / close / exit, ⌃C stop or exit).
+- **Colours follow the user's theme** (the owner's wish): the terminal's own palette and shades derived from it,
+  never fixed hex values in toma's code.
+- **Multi-line:** the prompt input will grow to several lines, with autocomplete (`@file`, `/skill`, `#command`),
+  a history hint and Markdown; a suggestion may be several lines and keeps its newlines on the zsh line.
 
-=== WHAT COMES LATER (leave room; no screens for these) ===
-- An explanation of the answer, in Markdown, and a preview of what the command would do, under the answer.
-- Syntax highlighting of the answer (still dimmed, still a proposal).
-- Pickers for model and role, and a history search, as inline lists like the autocomplete list.
-- Other backends that may not report tokens or cost: the stats must still look right with a value missing.
-- bash and fish, with other prompts than Powerlevel10k: nothing may depend on the prompt's look.
+## Open: the whole point of the round
 
-=== THE KEYS (settled) ===
-⌃X⌃X        start toma (from the shell)
-⌥Enter      add a line to the prompt input
-Enter       list open: pick the item · else, with content in the prompt input: ask
-⌃Enter (⌃J) accept the shown suggestion: it lands on the shell prompt and is NOT run (not while stale)
-Tab ⇧Tab    list open: pick the item · else next / previous suggestion, when there are any
-⌃B ⌃T ⌃R    next backend / model / role, when there is more than one
-⌃O          expand or collapse thinking, when it is shown
-↑ ↓         list open: move in it (also ⌃N ⌃P) · else move between lines · ↑ on the first line: previous
-            request from history
-→ End       at the very end of the prompt input: accept the history hint · else move the cursor
-Esc         model working: stop it · else close the list · else hide the alert · else, with content in the
-            prompt input: "Esc again to exit" in the footer · else exit
-⌃C          model working: stop it · else exit at once
-⌃A ⌃E ⌃U ⌃K ⌃W ⌥⌫ ⌥B ⌥F   edit the prompt input, as in the shell (⌃U ⌃K act on the current line)
-Pasting inserts text, newlines included, and never asks. A key that would do nothing is not offered.
+How toma shows, where, when and for how long:
 
-=== THE TWELVE SCREENS (exact content; the same for every concept) ===
-S1  First entry. The prompt input is empty, with a short placeholder as ghost text: "describe a command in plain
-    English". Backend omp, model github-copilot/mai-code-1.1-flash, role smol; ONLY ONE backend, ONE model and
-    ONE role are available, so there is no cycling affordance and the footer offers no ⌃B ⌃T ⌃R. The settings
-    came from the cache and are still refreshing: show the settings cue.
-S2  A three-line request, typed with ⌥Enter, the cursor at the end of the last line; "@config/" is a picked
-    file reference (a highlighted token) and "`.git`" is Markdown code:
-      show the 5 biggest files under @config/
-      skip anything inside `.git` or node_modules
-      print the size before the path
-    3 backends, 6 models and 3 roles are available (show that they can cycle).
-S3  Autocomplete open. The request so far is "show the 5 biggest files under @con", the cursor after "@con".
-    The list under it shows three matches, the first selected: "@config/", "@config/zsh/", "@containers/".
-    Also show a history hint on a second line of the prompt input, as ghost text: the user typed
-    "list the largest" and the ghost text completes it with " files in this repo".
-S4  Thinking, collapsed: 1.2s, 380 tokens. Reasoning (collapsed form of it):
-    "the user wants the largest files under config, so du over find, then sort -hr and keep five"
-S5  Thinking, expanded with ⌃O, same moment, reasoning lines:
-    "The user wants the five largest files under config, with human-readable sizes."
-    "du -sh on each entry gives human sizes; sort -hr orders them largest first."
-    "They also want .git and node_modules skipped, so fd is simpler than find here."
-    "Keep five with head -5; the size column comes first by default."
-S6  The answer, suggestion 1 of 3, single line:  du -sh config/* | sort -hr | head -5
-    Request: "show the 5 biggest files under config, human sizes".
-    Backend omp, model google-antigravity/gemini-3.8-flash, role default; 3 backends, 6 models, 3 roles available.
-S7  Suggestion 2 of 3, a multi-line script (show it exactly as these four lines):
-      for f in config/*/; do
-        printf '%s\t%s\n' "$(du -sh "$f" | cut -f1)" "$f"
-      done |
-        sort -hr | head -5
-S8  Risky suggestion, 1 of 1, for the request "clean the build output": rm -rf build
-S9  Error, for the same request as S6: "429 usage limit", no answer.
-S10 Stale: on S6, the user edited the prompt input, adding " excluding .git" at its end. Suggestion 1 of 3 is
-    stale; the footer offers Enter to ask again, and no ⌃Enter.
-S11 The scrollback after it ends: two summary lines stacked, as they would appear after two separate uses.
-    First, accepted: request "show the 5 biggest files under config, human sizes", model:role
-    "github-copilot/mai-code-1.1-flash:smol", stats "1224 tok · $0.0001 · 1.6s". Together they are longer than
-    90 cells: show how your design wraps or shortens them.
-    Then, cancelled: request "clean the build output", cancelled.
-    Below them, the normal p10k prompt with "du -sh config/* | sort -hr | head -5" typed on the ❯ line.
-S12 Esc pressed once on S10 (the prompt input has content): the footer says "Esc again to exit".
+1. a **risky** command (`rm -rf build`);
+2. an **error** (`429 usage limit`);
+3. **thinking** (reasoning streaming while the model works; ⌃O expands it);
+4. a short **notice** ("only one model");
 
-=== COLOURS ===
-Colours follow the user's terminal theme; here Catppuccin Mocha. Never invent colours outside it:
-- Background #111116 (the window) · text: Soft Lavender #cdd6f4
-- dim: Overlay Grey #585b70, for dim and secondary text (the shell's usual ghost-text colour)
-- accent1: Blue #89b4fa · accent2: Pink #f5c2e7 · accent3: Teal #94e2d5
-- warn: Yellow #f9e2af · error: Red #f38ba8 · ok: Green #a6e3a1
-- band: a faint background derived from the background, for example #1e1e2a (a slightly lighter row).
-In screens.json, use the role names (text, dim, accent1-3, warn, error, ok, band), never the hex values.
+and, around them, the status, the prompt input, the suggestion, the footer and the scrollback line, if a better
+idea needs them to change.
 
-=== WHAT WORKED BEFORE (seeds, not limits) ===
-- Model and role as small badges or boxes, with play on their shape, order and colour; a short model name such
-  as "mai-flash-1.1".
-- Reasoning as a padded, labelled block, without repeating anything shown elsewhere.
-- A faint background band behind the answer, with a thin bar (▎) on its left.
-- Generous spacing; every element clearly different from the others; margins that never mix elements.
-- A layout where nothing moves when something else changes (a status line that stays put).
-- A footer with the keys that work now and the live stats on its right (adopted for every concept).
-```
+## The canvas: all allowed, all expected
 
-## Runs
+Every item below was checked in the owner's setup on 2026-11-18, through Lig
+(`tmp/design/message-placement/lig-check.txt`).
 
-### Run 1 · Status line on top
+| Carrier               | What it can do                                                                                                              | In this setup                |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| toma's own cells      | Overlays, balloons, toasts, fades (a colour stepped each frame, true colour), motion; ratatui redraws every cell each frame | yes, within toma's own rows  |
+| Free cells            | 40+ empty cells right of the command; blank rows                                                                            | yes                          |
+| Text style            | Undercurl and coloured underlines, bold, italic, reverse, strikethrough, tinted backgrounds                                 | yes                          |
+| Cursor                | Colour (OSC 12), shape and blink (DECSCUSR); restored on every exit                                                         | yes                          |
+| Tab title             | OSC 2, restored on exit                                                                                                     | yes                          |
+| Progress state        | OSC 9;4: busy, error (red), paused, cleared                                                                                 | yes                          |
+| Hyperlink             | OSC 8: short text that opens a file or URL on ⌘-click                                                                       | yes                          |
+| Desktop notification  | OSC 9 / OSC 777                                                                                                             | yes                          |
+| Bell                  | BEL                                                                                                                         | no: off in the owner's setup |
+| zsh line after accept | `region_highlight` (colour, bold, underline) and `POSTDISPLAY` (grey text after the command), cleared on the next edit      | yes; no undercurl in zsh 5.9 |
+| Scrollback            | The line toma leaves after it closes                                                                                        | yes                          |
+| The model             | The prompt can ask for the safest command first, a short reason, a risk tag                                                 | a prompt change              |
+| Time                  | Before asking, while waiting, at accept, after exit, while the user is in another app                                       | yes                          |
 
-```text
-Design ONE concept for toma and build it as the twelve-screen prototype described above.
+The one true limit: toma draws only in its own rows, never over the scrollback above it.
 
-Follow this layout template:
-1. A status line (backend, model, role, counter, small icons for collapsed messages), anchored to the RIGHT edge
-   and growing leftwards. It never moves when other things change.
-2. The prompt input, starting at the LEFT edge, with the whole width for itself, and its autocomplete list under
-   it when open.
-3. An optional message row (thinking, errors, notices) that can collapse into a small icon on the status line.
-4. The suggestion, growing downwards.
-5. The footer: the keys that work now, and the live stats.
+## Examples of the range (not a menu)
 
-Give the concept a name, one sentence on its idea, and its trade-off.
-```
+From a 2026-11-18 sketch (`.superpowers/brainstorm/47094-1795025635/content/ideas.html`, animated).
+They show how wide the space is. Go beyond them, combine them, invent new ones.
 
-### Run 2 · Within the template, different from Run 1
+- **Risky:** red undercurl under only `rm -rf`; the warning moves onto the zsh line after accept; the safest
+  command first, the risky one a Tab away; a balloon in the free cells; words that fade into `▲`; a heat wash on
+  the row; a red cursor; "3,410 files · 1.2 GB" read from disk; accept asks twice; `▲` kept in the scrollback line.
+- **Error:** `✗ 429` as a link to the full text; a toast that decays to `✗ 429`; a red tab bar; a red cursor; a red
+  undercurl on the request; a balloon at the model that fades to `✗`; the cancel line keeps the reason.
+- **Thinking:** the answer types itself into place; a shimmer over the old reply; a scanner under the request; a
+  breathing cursor; a busy tab; a reasoning ticker in the free cells; ⌃O drops a sheet over the rows.
+- **Notice:** a toast that vanishes; the model name shakes or blinks; words beside it that fade; a balloon; make
+  the notice unnecessary (⌃T is not offered with one model).
 
-```text
-Design ONE more concept within the same template, and build its twelve screens. Make it clearly different from
-Run 1 in at least three ways: the shape of the backend, model and role, how thinking is shown and expanded, how
-the suggestion and its counter are presented, how "more than one" and "stale" are conveyed, or the use of
-background bands.
+## Owner feedback so far (seeds, not rules)
 
-Give it a name, one sentence on its idea, and its trade-off.
-```
+- **Liked:** model and role as small badges or boxes; a padded, labelled block for reasoning; a footer with the
+  keys that work now and the live stats; rounded frames (beautiful, and a natural home for a multi-line editor);
+  the "YES!" seeds above (warning on the zsh line, tab state, cursor state, marked words, safest first, error
+  details on demand, the answer arriving as thinking, balloons, fades, toasts, notifications).
+- **Disliked:** too little spacing; elements that look alike (the request like a suggestion, a suggestion like a
+  typed command); margins that mix elements; one mark per item (dots per model break with many models); a footer
+  that reshuffles in every state; right-aligned scrollback text; messages placed as a labelled rule, a box edge, a
+  footer chip, a gutter sign, tinted badges in the blank row, a tag at the end of the command, a `⎿` note, or the
+  `❯` turning into `▲ ✗ ⠙` (all tried and rejected as placements).
 
-### Run 3 · Framed editor
+## How the round should run
 
-```text
-Design ONE more concept, different from Runs 1 and 2, and build its twelve screens. Its idea: the request is an
-editor in a rounded frame of box-drawing characters (╭─╮ │ ╰─╯, or dashed ┄ ┆), like the input box of the AI
-coding CLIs. The frame grows with the request's lines and contains the autocomplete list. The rest (status,
-thinking, suggestion, footer) sits OUTSIDE the frame, unboxed.
+1. Ideas first, rules later: no scoring before the owner has seen the ideas drawn.
+2. Draw, don't describe: animated where things move, on the real character grid (90 columns), in the owner's theme.
+3. Tag rule breaks instead of filtering ideas out.
+4. Converge with the owner, against the GOAL in plain words, into one consistent family.
 
-Count the cost: a frame takes two rows and two columns, so spend the remaining rows carefully.
+## For design tools
 
-Give it a name, one sentence on its idea, and its trade-off.
-```
+- **Frame:** draw inside the Ghostty window of [`terminal.html`](terminal.html) (picture:
+  [`terminal.png`](terminal.png)): 90 columns of one monospace font, under the owner's two-line p10k prompt. Rows
+  are free: use as many as the idea needs, and say how many.
+- **Medium:** everything is character cells. A cell has a glyph, a foreground, a background and text styles;
+  overlays, motion and fades are redraws of cells over time. Terminal-level carriers (cursor, tab title, progress
+  bar, notifications, links) and the zsh line after accept are drawn as they would appear in Ghostty.
+- **Show:** risky, error, thinking and a notice, each from the same starting moment, plus whatever else your idea
+  changes. Animate what moves (an HTML prototype is ideal), and caption each step in the owner's style:
+  `QUESTION: "delete the build folder"; SUGGESTION: {ask:1, "rm -rf build"}; risky ⇒ TRUE`.
+- **For each idea:** a name, one sentence, what it costs (rows, time, attention), and the preferences it breaks.
+- **Write only** under `tmp/design/` (gitignored). Change no source, docs or config.
+- **Colours:** the owner's theme is Catppuccin Mocha (background `#111116` in the window, text `#cdd6f4`, dim
+  `#6c7086`, accents blue `#89b4fa`, pink `#f5c2e7`, teal `#94e2d5`, mauve `#cba6f7`, yellow `#f9e2af`, red
+  `#f38ba8`, green `#a6e3a1`). Name colours by role (text, dim, accent, warn, error, ok) so they can follow any
+  theme.
 
-### Run 4 · Framed whole
+## History
 
-```text
-Design ONE more concept, different from Runs 1-3, and build its twelve screens. Its idea: toma as one framed
-block of box-drawing characters, holding the prompt input, thinking and the suggestion, with at most one inner
-frame (for example around the reasoning). Backend, model and role sit in the frame's top edge
-(╭─ toma ── omp · mai-flash-1.1 · smol ─╮), and the footer's keys and stats in its bottom edge, rather than on
-rows of their own.
-
-Every word in the frame must be real information from the elements above: no decorative status text.
-
-Give it a name, one sentence on its idea, and its trade-off.
-```
-
-### Run 5 · Totally free
-
-```text
-Forget every layout so far. Design ONE concept that is entirely your own idea, different from Runs 1-4, and build
-its twelve screens. The only constraints are the medium, the elements, the keys and the screens, all described
-above. Everything else is yours: where things sit, how many rows, shapes, symbols, how state and progress are
-shown.
-
-Surprise us. Give it a name, one sentence on its idea, and its trade-off.
-```
-
-## Self-check before finishing a run
-
-- **Grid:** every row fits 90 cells; the ❯ line is where toma starts; nothing is drawn above it.
-- **S1 against S6:** S1 shows no cycling and offers no ⌃B ⌃T ⌃R; S6 shows that backends, models and roles can
-  cycle, and the long model name fits.
-- **S2 and S3:** the three-line request, the @config/ token, the autocomplete list and the history ghost text all
-  fit, and the history hint cannot be mistaken for a suggestion.
-- **S4 against S5:** the screens look like the same moment, collapsed and expanded, and S4 shows that it can
-  expand.
-- **S6 and S7:** the counter stays in the same place, and the multi-line answer does not break the layout.
-- **S8, S9 without colour:** the warning and the error still read in grey.
-- **S6 against S10, S12:** stale reads at a glance, and the footer changes with the state.
-- **Stillness:** the status line and the footer sit in the same place on every screen.
+The first version of this brief (fixed screens, footer slots, a run-by-run review with rules) is in git history
+before this rewrite. Earlier design runs live in `tmp/design/run-*`; they followed the old brief.
