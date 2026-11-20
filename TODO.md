@@ -98,7 +98,7 @@
   - **Created**: 2026-11-19 21:45
   - **Tags**: roadmap, safety
 
-- [ ] Y5NO **-** Bring docs/toma.feature in line with the D9 decisions (keys, backends, outcome, risky marking)
+- [x] Y5NO **-** Bring docs/toma.feature in line with the D9 decisions (keys, backends, outcome, risky marking)
   - **Priority**: high
   - **Created**: 2026-11-19 21:45
   - **Tags**: docs, spec
