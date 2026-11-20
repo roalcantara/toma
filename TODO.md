@@ -76,3 +76,34 @@
   - **Priority**: low
   - **Created**: 2026-11-17 20:35
   - **Tags**: roadmap, ci
+
+- [ ] pm94 **-** Tie validity to the ask: ASK number, accept only when SUGGESTION.ask == ASK, Tab only cycles (no re-ask after edit); see tmp/design/message-placement/findings.md §9
+  - **Priority**: high
+  - **Created**: 2026-11-18 13:39
+  - **Position**: "file:///Users/roalcantara/Work/toma/crates/toma-core/src/session.rs#L150:1"
+  - **Tags**: session, ui
+
+- [ ] 0zWd **-** Improve fm suggestion correctness with few-shot examples of macOS (BSD) commands in its prompt
+  - **Priority**: medium
+  - **Created**: 2026-11-19 21:45
+  - **Tags**: backend, fm, roadmap
+
+- [ ] UCYc **-** Study a local RAG (sqlite of man pages and accepted commands) or a local MCP to ground fm's suggestions
+  - **Priority**: low
+  - **Created**: 2026-11-19 21:45
+  - **Tags**: backend, fm, roadmap
+
+- [ ] Xvua **-** Widen the risky check beyond rm -rf and --force (git branch -m/-D, kill -9, git reset --hard)
+  - **Priority**: medium
+  - **Created**: 2026-11-19 21:45
+  - **Tags**: roadmap, safety
+
+- [ ] Y5NO **-** Bring docs/toma.feature in line with the D9 decisions (keys, backends, outcome, risky marking)
+  - **Priority**: high
+  - **Created**: 2026-11-19 21:45
+  - **Tags**: docs, spec
+
+# Actors
+
+# Comments
+

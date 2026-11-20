@@ -3,7 +3,7 @@
 ## Project overview
 
 `toma` ("toma aí — your command"): a standalone Rust tool that turns plain English into an editable shell command,
-inline at the zsh prompt, with backends chosen in TOML (`omp-json`, `lines`).
+inline at the zsh prompt, with backends chosen in TOML (`fm`, the default, `omp-json`, `lines`).
 
 ## Repository map
 
@@ -23,11 +23,13 @@ inline at the zsh prompt, with backends chosen in TOML (`omp-json`, `lines`).
   transitively. The `core-purity` hk step enforces it; do not bypass it.
 - Keep quality gates and lint thresholds unchanged (`unsafe_code = "forbid"`, clippy `pedantic`, `-D warnings`). No
   crate- or module-wide `allow`; use scoped `#[expect(…, reason = "…")]` only.
-- Never execute model output, never write requests to shell history, and never lose typed text on any exit path (seal,
-  cancel, error, timeout, panic).
+- Never execute model output, never write requests to shell history, and never lose the zsh line on any exit path
+  (accept, leave, error, timeout, panic): leaving gives it back as it was before `⌃X⌃X`, and the record keeps the
+  request.
 - Every backend subprocess runs with stdin closed (`Stdio::null()`), argv passed as a vector (never via a shell), in
   its own process group, and kills the entire process group on cancel.
-- No process at shell start: `toma init zsh` only defines a widget and key binding.
+- No process at shell start: `toma init zsh` only defines the widget, its key binding, the `prompt_toma` segment and a
+  `preexec` hook.
 
 ## Naming conventions
 

@@ -11,22 +11,27 @@ spinner feedback, and trap the flow inside modal pickers instead of the prompt l
 ## Users
 
 - Keyboard-first developers who want Warp's inline AI command prompt inside their own terminal emulator and shell
-  setup (Ghostty, zsh, Powerlevel10k, Lig).
+  setup (Ghostty, zsh, Powerlevel10k, Lig), including anyone on a Mac with Apple Intelligence: the default backend,
+  `fm`, needs nothing installed.
 - Coding agents maintaining `toma`, guided by [AGENTS.md](AGENTS.md), [CONTEXT.md](CONTEXT.md), and
   [DESIGN.md](DESIGN.md).
 
 ## Principles
 
-1. **Inline, not a modal box.** `⇒ ` replaces the prompt's input line and streams `❯ ` directly beneath it.
-2. **Never lose typed text.** Seal keeps the request in scrollback; Esc/⌃C, errors, timeouts, and panics return the
-   typed text to the shell line.
+1. **Inline, not a modal box.** The zsh line's own rows become toma's request box, and the suggestion appears right
+   below it (DESIGN.md).
+2. **Never lose the zsh line.** Accepting puts the command on it; leaving, errors, timeouts and panics give it back as
+   it was before `⌃X⌃X`. A request written in toma is no use on the zsh line, so the scrollback record keeps it.
 3. **Never execute model output.** `toma` hands text back to the shell; the user decides whether to run it.
-4. **Backend-agnostic by config.** Switch between `omp-json` and any CLI tool (`lines`) in TOML without recompiling.
-5. **Zero cost at shell start.** The shell hook only binds a key; `toma` starts only when invoked.
+4. **Backends by config.** `fm` (Apple's on-device model, the default) and `omp` ship built in; any CLI model tool
+   plugs in through `lines` in TOML without recompiling.
+5. **Zero cost at shell start.** `toma init zsh` only defines the widget, its key, a prompt segment and a `preexec`
+   hook; `toma` starts only when invoked.
 
 ## Anti-goals
 
 - Running a background daemon or spawning `toma` during shell initialization.
 - Writing plain-English requests into shell history.
 - Implementing custom provider HTTP clients or routing logic already owned by `omp`.
-- Modifying anything in the shell outside the single key binding.
+- Modifying anything in the shell beyond what `toma init zsh` defines, or editing the user's config files (`toma setup`
+  only prints the line to add).
