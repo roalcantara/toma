@@ -38,13 +38,20 @@ terminals are not goals until toma is ready and useful.
 - **Validity:** every Enter starts a new ask with a number `ASK`; a reply records the ask it answers.
   `VALID() = ASK != null && ERROR == null && SUGGESTION.ask == ASK`. There is no stale state to show.
 - **The last reply stays on screen** while the user edits, while a new ask thinks, and after an error.
-- **Suggestions are always dimmed**, valid or not; dimming never signals validity.
-- **⌃Enter:** if `VALID()`, the shell line gets the shown command; otherwise it gets the request back. The footer
-  offers `⌃⏎ accept` only when it would work.
+- **A suggestion never looks like something the user typed** (the request or a command), and its look never
+  signals validity: valid or not, it looks the same. Today it is dimmed; that is one answer, not the rule.
+- **⌃Enter:** if `VALID()`, the shell line gets the shown command; otherwise it gets the request back. toma
+  offers ⌃⏎ only when it would work.
 - **Tab / ⇧Tab only browse** the N alternatives of one reply (one call returns all N, best first); never an ask.
 - **One backend today.** omp already falls back between models, so an error on screen means every model was tried.
-  ⌃B and cross-backend fallback are future work: do not design for them.
-- **Notices** exist only because of D6 ("only one model" when cycling with one choice).
+  Cross-backend fallback is future work.
+- **Switching backend, model and role:** with more than one choice, the user can switch at will; with one choice
+  there is nothing to switch, and switching need not exist. A hotkey with feedback (a notice, toast or alert) is
+  one answer. Each proposal brings one consistent answer for all three (backend switching arrives with a second
+  backend).
+- **What the footer is for:** showing the keys that work right now and the live stats (tokens, cost, seconds).
+  Today's footer is one answer and is optional; each proposal finds its own way to meet that need, different from
+  the others. A second Esc with text in the prompt input is confirmed before exit.
 - **Keys:** (⌃X⌃X start, Enter ask, ⌥Enter new line, ⌃Enter accept, Tab browse, ⌃T model, ⌃R role,
   ⌃O thinking, Esc stop / close / exit, ⌃C stop or exit).
 - **Colours follow the user's theme** (the owner's wish): the terminal's own palette and shades derived from it,
@@ -59,10 +66,11 @@ How toma shows, where, when and for how long:
 1. a **risky** command (`rm -rf build`);
 2. an **error** (`429 usage limit`);
 3. **thinking** (reasoning streaming while the model works; ⌃O expands it);
-4. a short **notice** ("only one model");
+4. **switching** backend, model or role, including when there is only one choice;
+5. what the **footer** is for: the keys that work now and the live stats;
 
-and, around them, the status, the prompt input, the suggestion, the footer and the scrollback line, if a better
-idea needs them to change.
+and all of today's parts (status, prompt input, suggestion, footer, scrollback line) are open: keep, change,
+merge or drop them.
 
 ## The canvas: all allowed, all expected
 
@@ -85,7 +93,9 @@ Every item below was checked in the owner's setup on 2026-11-18, through Lig
 | The model             | The prompt can ask for the safest command first, a short reason, a risk tag                                                 | a prompt change              |
 | Time                  | Before asking, while waiting, at accept, after exit, while the user is in another app                                       | yes                          |
 
-The one true limit: toma draws only in its own rows, never over the scrollback above it.
+Size: toma takes as many rows as an idea needs, from one row up to the whole window, and may grow and shrink.
+Proposals should try different sizes: not all of them full-window. The one true limit: never draw over the
+scrollback above toma's rows, because that would overwrite the user's history.
 
 ## Examples of the range (not a menu)
 
@@ -99,8 +109,8 @@ They show how wide the space is. Go beyond them, combine them, invent new ones.
   undercurl on the request; a balloon at the model that fades to `✗`; the cancel line keeps the reason.
 - **Thinking:** the answer types itself into place; a shimmer over the old reply; a scanner under the request; a
   breathing cursor; a busy tab; a reasoning ticker in the free cells; ⌃O drops a sheet over the rows.
-- **Notice:** a toast that vanishes; the model name shakes or blinks; words beside it that fade; a balloon; make
-  the notice unnecessary (⌃T is not offered with one model).
+- **Switching:** a toast that vanishes; the model name shakes or blinks; words beside it that fade; a balloon; make
+  the feedback unnecessary (⌃T is not offered with one model).
 
 ## Owner feedback so far (seeds, not rules)
 
@@ -108,29 +118,27 @@ They show how wide the space is. Go beyond them, combine them, invent new ones.
   keys that work now and the live stats; rounded frames (beautiful, and a natural home for a multi-line editor);
   the "YES!" seeds above (warning on the zsh line, tab state, cursor state, marked words, safest first, error
   details on demand, the answer arriving as thinking, balloons, fades, toasts, notifications).
-- **Disliked:** too little spacing; elements that look alike (the request like a suggestion, a suggestion like a
-  typed command); margins that mix elements; one mark per item (dots per model break with many models); a footer
-  that reshuffles in every state; right-aligned scrollback text; messages placed as a labelled rule, a box edge, a
-  footer chip, a gutter sign, tinted badges in the blank row, a tag at the end of the command, a `⎿` note, or the
-  `❯` turning into `▲ ✗ ⠙` (all tried and rejected as placements).
 
 ## How the round should run
 
 1. Ideas first, rules later: no scoring before the owner has seen the ideas drawn.
-2. Draw, don't describe: animated where things move, on the real character grid (90 columns), in the owner's theme.
+2. Draw, don't describe: animated where things move, on the real character grid (90 columns as the example
+   window; say what changes when narrower), in the owner's theme.
 3. Tag rule breaks instead of filtering ideas out.
 4. Converge with the owner, against the GOAL in plain words, into one consistent family.
 
 ## For design tools
 
 - **Frame:** draw inside the Ghostty window of [`terminal.html`](terminal.html) (picture:
-  [`terminal.png`](terminal.png)): 90 columns of one monospace font, under the owner's two-line p10k prompt. Rows
-  are free: use as many as the idea needs, and say how many.
+  [`terminal.png`](terminal.png)): 90 columns (the example width; say what changes when narrower) of one
+  monospace font, under the owner's two-line p10k prompt. Rows are free: use as many as the idea needs, and say
+  how many.
 - **Medium:** everything is character cells. A cell has a glyph, a foreground, a background and text styles;
   overlays, motion and fades are redraws of cells over time. Terminal-level carriers (cursor, tab title, progress
   bar, notifications, links) and the zsh line after accept are drawn as they would appear in Ghostty.
-- **Show:** risky, error, thinking and a notice, each from the same starting moment, plus whatever else your idea
-  changes. Animate what moves (an HTML prototype is ideal), and caption each step in the owner's style:
+- **Show:** risky, error, thinking, switching and the footer's need, each from the same starting moment, plus
+  whatever else your idea changes. Animate what moves (an HTML prototype is ideal), and caption each step in the
+  owner's style:
   `QUESTION: "delete the build folder"; SUGGESTION: {ask:1, "rm -rf build"}; risky ⇒ TRUE`.
 - **For each idea:** a name, one sentence, what it costs (rows, time, attention), and the preferences it breaks.
 - **Write only** under `tmp/design/` (gitignored). Change no source, docs or config.
