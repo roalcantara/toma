@@ -16,7 +16,6 @@ cargo-binstall = "1.25.3"
 "cargo:cargo-llvm-cov" = "0.9.1"
 "cargo:cargo-machete" = "0.9.2"
 "cargo:cargo-nextest" = "0.9.148"
-"cargo:https://github.com/RayanBO/todo/" = "tag:v0.2.9"
 dprint = "0.63.0"
 hk = { version = "2.6.0", workflow = "release.yml" }
 ls-lint = "2.3.1"
