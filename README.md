@@ -25,6 +25,21 @@ enforces it. See [CONTEXT.md](CONTEXT.md) for the vocabulary and [docs/adr](docs
 
 ## Getting Started
 
+**Local development.**
+
+```bash
+# 1. Install the `toma` binary locally
+cargo install --locked --path crates/toma
+# 2. Initialize the shell hook
+eval "$(toma init zsh)"
+# 3. ⌃X⌃X to enter ask mode and start
+# ⇒
+# 4. Type a request in plain English and press `Enter`
+# ⇒ easy command to resize a video
+# 5. Tab to cycle alternatives, or Shift-Tab to go back
+# 6. Press `Enter` to seal the command onto the shell line without executing it
+```
+
 **Install from source.**
 
 ```bash
@@ -86,7 +101,7 @@ docs/
 
 ## Key Features
 
-- Inline ask mode at the prompt (`⇒ ` replaces the input line; `❯ ` streams below it).
+- Inline ask mode at the prompt (`⇒` replaces the input line; `❯` streams below it).
 - Backend-agnostic configuration: rich streaming via `omp-json`, or any CLI model tool via `lines`.
 - Independent role and model selection remembered within the shell session.
 - Up to 5 single-line alternatives with Tab cycling and refinement.
