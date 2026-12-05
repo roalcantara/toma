@@ -5,12 +5,14 @@ min_version = "2026.9.13"
 idiomatic_version_file_enable_tools = ["rust"]
 
 # Only the tools Homebrew does not provide on the owner's Mac; every other tool hk.pkl runs comes from PATH.
+# mdschema stays pinned: macOS ships an unrelated /usr/bin/mdschema that PATH order could pick instead.
 # What CI pins is decided with r015 (CI workflows and release automation).
 [tools]
 "cargo:cargo-deny" = "0.22.3"
 "cargo:cargo-llvm-cov" = "0.9.3"
 "cargo:cargo-machete" = "0.10.1"
 "cargo:cargo-nextest" = "0.9.152"
+"aqua:jackchuka/mdschema" = "0.16.1"
 "npm:jscpd" = "5.4.3"
 typos = "1.53.0"
 
