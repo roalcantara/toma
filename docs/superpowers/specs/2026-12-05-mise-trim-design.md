@@ -1,5 +1,22 @@
 # Trim mise.toml to what the repo needs
 
+## Outcome (2026-12-05)
+
+Approach A was carried out and then partly reversed. Handing tools over to Homebrew saved nothing, because mise caches
+the tools it installs. It also made the gate depend on PATH order: macOS ships an unrelated `/usr/bin/mdschema`,
+and the `branch` step needed `cchk` from `~/.local/bin`. Nothing recorded the Homebrew versions. Commit `7b02a7e`
+pins again every tool the gate runs, at its latest release: 18 tools, plus `node` and `uv` for the npm and pipx ones.
+The gate passes with only `mise` and the system PATH.
+
+Kept from this design:
+
+- the yanked `pin-project-lite` fix;
+- no `jactionlint`, `pinact` or `zizmor` until r015;
+- no `cargo-binstall`, `python` or lockfile settings;
+- the latest versions, Rust 1.100.1 and hk 2.15.0.
+
+The sections below record the design as approved.
+
 ## Intent
 
 Keep in `mise.toml` only the tools this repo needs and that the owner's Mac cannot supply, so there is less to pin
