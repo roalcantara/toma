@@ -15,7 +15,7 @@ inline at the zsh prompt, with backends chosen in TOML (`fm`, the default, `omp-
 - `PRODUCT.md`: why `toma` exists, users, principles, and anti-goals.
 - `DESIGN.md`: states 0–10 as text frames, exact copy, and styles. Read before any UI change.
 - `CONTEXT.md`: domain vocabulary.
-- `TODO.md`: pending roadmap items managed with the `todo` CLI.
+- `TODO.md`: pending roadmap items managed with the `xc` CLI.
 
 ## Core engineering rules
 

@@ -1,4 +1,4 @@
-<!-- todo-project: toma · CLI docs: https://rayanbo.github.io/todo/documentation -->
+<!-- todo-project: toma · xc · https://github.com/roalcantara/xcheck -->
 
 # Tasks
 
@@ -80,8 +80,8 @@
 - [ ] pm94 **-** Tie validity to the ask: ASK number, accept only when SUGGESTION.ask == ASK, Tab only cycles (no re-ask after edit); see tmp/design/message-placement/findings.md §9
   - **Priority**: high
   - **Created**: 2026-11-18 13:39
-  - **Position**: "file:///Users/roalcantara/Work/toma/crates/toma-core/src/session.rs#L150:1"
   - **Tags**: session, ui
+  - **Position**: "file:///Users/roalcantara/Work/toma/crates/toma-core/src/session.rs#L150:1"
 
 - [ ] 0zWd **-** Improve fm suggestion correctness with few-shot examples of macOS (BSD) commands in its prompt
   - **Priority**: medium
