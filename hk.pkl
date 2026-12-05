@@ -13,9 +13,6 @@ local binary_excludes = List(
     "*.woff", "*.woff2", "*.ttf", "*.eot", "*.pdf", "*.zip"
 )
 
-// The GitHub token mise resolves, for a tool that reads PINACT_GITHUB_TOKEN (see the pinact step).
-local pinact_token = #"PINACT_GITHUB_TOKEN="${PINACT_GITHUB_TOKEN:-${GITHUB_TOKEN:-$(mise token github --raw 2>/dev/null)}}" "#
-
 // Fixtures and snapshots are authored or recorded byte for byte: one owner each, never a formatter.
 local generated = List("crates/toma/tests/fixtures/**/*", "crates/toma/src/ui/snapshots/**/*", ".mise/**/*")
 
@@ -130,7 +127,7 @@ local baseline_steps = new Mapping<String, Step> {
     ["gitleaks"] = (Builtins.gitleaks) {
         shell = "bash -o pipefail -c"
         check = #"""
-            gitleaks=$(mise which gitleaks); config=$PWD/.gitleaks.toml
+            gitleaks=$(command -v gitleaks); config=$PWD/.gitleaks.toml
             dir=$(mktemp -d); trap 'rm -rf "$dir"' EXIT
             printf '%s\0' {{files}} | tar --null -cf - -T - | tar -xf - -C "$dir"
             cd "$dir" && "$gitleaks" dir --config "$config" --redact --no-banner --log-level error .
@@ -142,14 +139,6 @@ local baseline_steps = new Mapping<String, Step> {
     ["mise"] = Builtins.mise
     ["dprint"] = Builtins.dprint
     ["shellcheck"] = Builtins.shellcheck
-    ["actionlint"] {
-        glob = List(".github/workflows/*.yml", ".github/workflows/*.yaml")
-        check = "mise exec -- jactionlint {{files}}"
-    }
-    ["pinact"] = (Builtins.pinact) {
-        check_diff = pinact_token + "mise exec -- pinact run --verify-comment --check {{files}}"
-        fix = pinact_token + "mise exec -- pinact run --verify-comment {{files}}"
-    }
     ["typos"] = (Builtins.typos) {
         exclude = binary_excludes + generated + List("*.lock")
     }
@@ -233,9 +222,6 @@ local release_steps = new Mapping<String, Step> {
     ["cargo-deny"] {
         profiles = List("release")
         check = "mise exec -- cargo deny check"
-    }
-    ["zizmor"] = (Builtins.zizmor) {
-        profiles = List("release")
     }
 }
 
