@@ -216,14 +216,60 @@ Recorded as [ADR 0005](../adr/0005-keep-toma-over-alternatives.md).
 - [ ] Run toma's `fm` backend on the four PoC requests and record results beside the table above
 - [ ] Open TODO items for the borrowed ideas (incomplete-command filter, tldr few-shot retrieval)
 
+## Borrowing review
+
+A last pass over each tool's best features, ranked for toma, real gaps first (2026-12-05). The ranking is driven by
+one fact: `fm` is the default backend and still unbuilt, and the bare 3B model gets about 40% of shell requests right
+(hunch's 100-request benchmark). The gaps that matter most are the ones that make `fm` good enough to stay the default.
+
+### P0: real gaps
+
+| ID | Idea                                                                                                 | Source                                                                                           | Why it is a gap                                                                                                                                                                                                                                            |
+| -- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A  | Fixed corpus of requests run against every backend, scoring correctness and latency                  | zsh-ai-cmd (19 prompts, provider comparison), zsh-llm-assist (`benchmark/`), hunch (100 prompts) | toma cannot measure answer quality; every prompt change is a guess without it. Comes first.                                                                                                                                                                |
+| B  | Few-shot examples retrieved from tldr pages for `fm`                                                 | hunch                                                                                            | ~40% → ~83% correct on-device at ~0.4 s. The 3B model copies patterns, it does not reason: man pages did not help, solved examples did. First step: hunch itself as a `lines` backend, measured with A; build retrieval into toma only if it clearly wins. |
+| C  | Tell the model which tools are installed (fd, rg, gsed, jq…) and that macOS means BSD flags          | vibe-zsh (OS-aware generation)                                                                   | toma's prompt only says `OS: macos`; DESIGN.md's own example request has to say "use fd if Homebrew installed it".                                                                                                                                         |
+| D  | Let the model return 1–5 alternatives; hide the counter for one                                      | zsh-ai-cmd (`⟲ 1/3` only when several approaches make sense)                                     | The `fm` design forces exactly five; a small model pads with junk.                                                                                                                                                                                         |
+| E  | Drop commands that would leave the shell waiting for input (open quote, trailing `&&`, `\`, heredoc) | zsh-ai-cmd                                                                                       | toma's clean-up does not check this. The risky tint is already covered (DESIGN.md frame 14).                                                                                                                                                               |
+
+### P1: worth doing
+
+| ID | Idea                                                                                                         | Source                                                             | Note                                                                                                         |
+| -- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| F  | After a failed command, `⌃X⌃X` seeds the request with the command and its exit status                        | hunch (not-found and failure hooks)                                | The game-changing one: reuses toma's existing `preexec` hook, no extra process.                              |
+| G  | User text appended to the system prompt in `config.toml` ("prefer rg over grep")                             | zsh-ai (`ZSH_AI_PROMPT_EXTEND`), hex/zsh-ai-prompt (system prompt) | toma's prompt is fixed in code.                                                                              |
+| H  | Cache answers by request, backend, model and context                                                         | vibe-zsh (24 h cache, ~5 ms hits)                                  | A file on disk, no daemon.                                                                                   |
+| I  | Backend-entry presets for CLI tools: Claude CLI as a plain model call (tools, hooks, MCP off), Gemini, Codex | hex/zsh-ai-prompt, zsh-llm-assist                                  | Document the cost: ~6.7 s per request through a CLI (zsh-llm-assist benchmark) against < 1 s through an API. |
+| J  | Explain mode for the command on the line                                                                     | zsh-llm-assist, shell-ai                                           | A second product mode, so lower.                                                                             |
+
+### Skipped or parked
+
+- **gollm** (vibe-zsh's Go LLM library): no. toma is Rust and leaves provider HTTP clients to `omp` (PRODUCT.md).
+- **Apfel** (zsh-ai): parked. It only matters on macOS 26, which lacks the `fm` CLI.
+- **`fm serve`**: parked as a fallback route to Apple's model.
+- **`vibe <TAB><TAB>` query suggestions**: a static list; fold into r005/r006 (complete from past requests) instead.
+- **Request after typing** (zsh-ai-cmd): already covered, `⌃X⌃X` seeds the request from the zsh line (DESIGN.md
+  frame 1).
+- **Next-command prediction** (aish) and **semantic history search** (ghst): Atuin covers history and both cut against
+  "no process unless invoked". They put r001/r002 (history, frecency) in question.
+- **Dangerous commands need two confirmations** (Atuin AI): noted on the risky-check task rather than a new one.
+
+### The daemon premise
+
+Measured on the owner's Mac: `fm respond` takes 1.76 s cold and 0.22 s warm (macOS keeps the model resident), and
+`omp` starts in 0.2 s, so latency is the provider's, not start-up. A cache works from a file. Asking ahead while the
+user types needs no daemon either: toma's own process is alive while the panel is open, and with `fm` it is free.
+Keep "no daemon".
+
 ## Status History
 
-| Date       | Status               | Notes                                                                      |
-| ---------- | -------------------- | -------------------------------------------------------------------------- |
-| 2026-12-05 | 🔴 Not Started       | Spike created and scoped                                                   |
-| 2026-12-05 | 🟡 In Progress       | ~30 tools inventoried, shortlist scored, `fm serve` + zsh-ai-cmd PoC run   |
-| 2026-12-05 | 🟡 Awaiting decision | Recommend freezing the roadmap and a one-week zsh-ai-cmd trial             |
-| 2026-12-05 | 🟢 Complete          | R7 (switch backend at will) confirmed must-have; no tool has it: keep toma |
+| Date       | Status               | Notes                                                                          |
+| ---------- | -------------------- | ------------------------------------------------------------------------------ |
+| 2026-12-05 | 🔴 Not Started       | Spike created and scoped                                                       |
+| 2026-12-05 | 🟡 In Progress       | ~30 tools inventoried, shortlist scored, `fm serve` + zsh-ai-cmd PoC run       |
+| 2026-12-05 | 🟡 Awaiting decision | Recommend freezing the roadmap and a one-week zsh-ai-cmd trial                 |
+| 2026-12-05 | 🟢 Complete          | R7 (switch backend at will) confirmed must-have; no tool has it: keep toma     |
+| 2026-12-05 | 🟢 Complete          | Borrowing review: ranked ideas to take from the alternatives; keep "no daemon" |
 
 ---
 
