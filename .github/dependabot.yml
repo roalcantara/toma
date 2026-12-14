@@ -6,6 +6,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      cargo:
+        patterns: ["*"]
     commit-message:
       prefix: build
   - package-ecosystem: github-actions
@@ -14,6 +17,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
     commit-message:
       prefix: ci
   - package-ecosystem: npm
@@ -22,6 +28,9 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    groups:
+      release-tooling:
+        patterns: ["*"]
     commit-message:
       prefix: build
     ignore:
