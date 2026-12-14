@@ -5,6 +5,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::num::NonZero;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -140,7 +141,9 @@ impl ZshPty {
     pub fn capture_history(&self) -> String {
         let _ = fs::remove_file(&self.hist_file);
         self.send_bytes(b"\x15");
-        self.send_str("fc -l 1 > \"$TOMA_TEST_HIST\" 2>/dev/null || : > \"$TOMA_TEST_HIST\"\n");
+        self.send_str(
+            "fc -l 1 > \"$TOMA_TEST_HIST.tmp\" 2>/dev/null; mv \"$TOMA_TEST_HIST.tmp\" \"$TOMA_TEST_HIST\"\n",
+        );
         wait_for_file(&self.hist_file, Duration::from_secs(5))
     }
 
@@ -202,16 +205,32 @@ impl ZshPty {
         let _ = fs::remove_file(&self.stty_file);
         // Ctrl-U clears the current line, then run stty -a redirected to the dump file.
         self.send_bytes(b"\x15");
-        self.send_str("stty -a > \"$TOMA_TEST_STTY\"\n");
+        self.send_str("stty -a > \"$TOMA_TEST_STTY.tmp\"; mv \"$TOMA_TEST_STTY.tmp\" \"$TOMA_TEST_STTY\"\n");
         wait_for_file(&self.stty_file, Duration::from_secs(5))
     }
 }
 
 impl Drop for ZshPty {
+    /// Let a `toma` that is leaving finish before the shell is killed: the hang-up would stop it while it
+    /// writes its coverage profile, and `cargo llvm-cov` fails on a half-written one.
     fn drop(&mut self) {
+        if let Some(pid) = self.child.process_id() {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while has_children(pid) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// Whether any process has `pid` as its parent.
+fn has_children(pid: u32) -> bool {
+    Command::new("pgrep")
+        .args(["-P", &pid.to_string()])
+        .output()
+        .is_ok_and(|out| out.status.success())
 }
 
 fn spawn_reader_thread(
@@ -275,8 +294,10 @@ fn write_init_script(dir: &Path) -> PathBuf {
         "RPROMPT=''\n",
         "eval \"$(toma init zsh)\"\n",
         "_toma_test_dump() { ",
-        "print -rn -- \"$BUFFER\" > \"$TOMA_TEST_DUMP\"; ",
-        "print -rn -- \"${TOMA_ROLE:-}|${TOMA_MODEL:-}\" > \"$TOMA_TEST_META\"; ",
+        "print -rn -- \"$BUFFER\" > \"$TOMA_TEST_DUMP.tmp\"; ",
+        "mv \"$TOMA_TEST_DUMP.tmp\" \"$TOMA_TEST_DUMP\"; ",
+        "print -rn -- \"${TOMA_ROLE:-}|${TOMA_MODEL:-}\" > \"$TOMA_TEST_META.tmp\"; ",
+        "mv \"$TOMA_TEST_META.tmp\" \"$TOMA_TEST_META\"; ",
         "}\n",
         "zle -N _toma_test_dump\n",
         "bindkey '^X^B' _toma_test_dump\n",
@@ -297,6 +318,8 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
+/// Wait for `path` and read it. The shell must write a `.tmp` file and rename it to `path`: a plain `> path`
+/// creates the file before its content, and this would read it empty.
 fn wait_for_file(path: &Path, timeout: Duration) -> String {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
