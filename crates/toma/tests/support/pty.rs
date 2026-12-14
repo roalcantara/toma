@@ -140,7 +140,9 @@ impl ZshPty {
     pub fn capture_history(&self) -> String {
         let _ = fs::remove_file(&self.hist_file);
         self.send_bytes(b"\x15");
-        self.send_str("fc -l 1 > \"$TOMA_TEST_HIST\" 2>/dev/null || : > \"$TOMA_TEST_HIST\"\n");
+        self.send_str(
+            "fc -l 1 > \"$TOMA_TEST_HIST.tmp\" 2>/dev/null; mv \"$TOMA_TEST_HIST.tmp\" \"$TOMA_TEST_HIST\"\n",
+        );
         wait_for_file(&self.hist_file, Duration::from_secs(5))
     }
 
@@ -202,7 +204,7 @@ impl ZshPty {
         let _ = fs::remove_file(&self.stty_file);
         // Ctrl-U clears the current line, then run stty -a redirected to the dump file.
         self.send_bytes(b"\x15");
-        self.send_str("stty -a > \"$TOMA_TEST_STTY\"\n");
+        self.send_str("stty -a > \"$TOMA_TEST_STTY.tmp\"; mv \"$TOMA_TEST_STTY.tmp\" \"$TOMA_TEST_STTY\"\n");
         wait_for_file(&self.stty_file, Duration::from_secs(5))
     }
 }
@@ -275,8 +277,10 @@ fn write_init_script(dir: &Path) -> PathBuf {
         "RPROMPT=''\n",
         "eval \"$(toma init zsh)\"\n",
         "_toma_test_dump() { ",
-        "print -rn -- \"$BUFFER\" > \"$TOMA_TEST_DUMP\"; ",
-        "print -rn -- \"${TOMA_ROLE:-}|${TOMA_MODEL:-}\" > \"$TOMA_TEST_META\"; ",
+        "print -rn -- \"$BUFFER\" > \"$TOMA_TEST_DUMP.tmp\"; ",
+        "mv \"$TOMA_TEST_DUMP.tmp\" \"$TOMA_TEST_DUMP\"; ",
+        "print -rn -- \"${TOMA_ROLE:-}|${TOMA_MODEL:-}\" > \"$TOMA_TEST_META.tmp\"; ",
+        "mv \"$TOMA_TEST_META.tmp\" \"$TOMA_TEST_META\"; ",
         "}\n",
         "zle -N _toma_test_dump\n",
         "bindkey '^X^B' _toma_test_dump\n",
@@ -297,6 +301,8 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
+/// Wait for `path` and read it. The shell must write a `.tmp` file and rename it to `path`: a plain `> path`
+/// creates the file before its content, and this would read it empty.
 fn wait_for_file(path: &Path, timeout: Duration) -> String {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
