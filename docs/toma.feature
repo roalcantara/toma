@@ -108,9 +108,18 @@ Feature: Turn plain English into an editable shell command, inline at the prompt
 
     @safety
     Scenario: Shell start shows nothing and runs nothing
+      Given toma is loaded by its zsh plugin
+        And the toma binary has not changed since the last shell started
        When a new shell starts
        Then no toma or omp process runs until the user presses "⌃X⌃X"
         And Lig's popup does not open under the new prompt until the user types
+
+    Scenario: The first shell after toma changes refreshes the hook
+      Given toma is loaded by its zsh plugin
+        And the toma binary has changed since the last shell started
+       When a new shell starts
+       Then "toma init zsh" runs once and its hook is cached
+        And the next shell runs no toma process
 
   Rule: The keymap
 

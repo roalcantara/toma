@@ -77,6 +77,11 @@
   - **Created**: 2026-11-17 20:35
   - **Tags**: roadmap, ci
 
+- [ ] r016 **-** Homebrew tap with prebuilt binaries, once toma is stable
+  - **Priority**: low
+  - **Created**: 2026-12-14 16:37
+  - **Tags**: roadmap, release
+
 - [ ] pm94 **-** Tie validity to the ask: ASK number, accept only when SUGGESTION.ask == ASK, Tab only cycles (no re-ask after edit); see tmp/design/message-placement/findings.md §9
   - **Priority**: high
   - **Created**: 2026-11-18 13:39
