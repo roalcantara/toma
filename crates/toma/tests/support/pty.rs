@@ -5,6 +5,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::num::NonZero;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -210,10 +211,26 @@ impl ZshPty {
 }
 
 impl Drop for ZshPty {
+    /// Let a `toma` that is leaving finish before the shell is killed: the hang-up would stop it while it
+    /// writes its coverage profile, and `cargo llvm-cov` fails on a half-written one.
     fn drop(&mut self) {
+        if let Some(pid) = self.child.process_id() {
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while has_children(pid) && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
+            }
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// Whether any process has `pid` as its parent.
+fn has_children(pid: u32) -> bool {
+    Command::new("pgrep")
+        .args(["-P", &pid.to_string()])
+        .output()
+        .is_ok_and(|out| out.status.success())
 }
 
 fn spawn_reader_thread(
