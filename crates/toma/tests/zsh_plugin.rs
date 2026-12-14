@@ -4,6 +4,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::SystemTime;
 
 use tempfile::TempDir;
 
@@ -115,6 +116,19 @@ fn changed_binary_refreshes_the_hook() {
     sandbox.install("echo HOOK=new");
     let shell = sandbox.start("", "print -r -- $HOOK");
     assert_eq!((shell.stdout.as_str(), shell.stderr.as_str()), ("new\n", ""));
+    assert_eq!(sandbox.runs(), 2);
+}
+
+#[test]
+fn rebuilt_binary_of_the_same_size_refreshes_the_hook() {
+    let sandbox = Sandbox::with_hook();
+    sandbox.start("", "");
+    fs::File::options()
+        .append(true)
+        .open(sandbox.dir.path().join("bin/toma"))
+        .and_then(|bin| bin.set_modified(SystemTime::UNIX_EPOCH))
+        .unwrap_or_else(|err| panic!("set mtime: {err}"));
+    sandbox.start("", "");
     assert_eq!(sandbox.runs(), 2);
 }
 
