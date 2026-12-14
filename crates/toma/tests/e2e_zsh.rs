@@ -6,8 +6,8 @@ mod procs;
 mod pty;
 
 use std::fs;
-use std::path::PathBuf;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use pty::ZshPty;
 use tempfile::TempDir;
@@ -368,6 +368,20 @@ fn sealed_line_survives_a_multi_line_prompt() {
     assert_eq!(zsh.dump_buffer(), "du -sh config/* | sort -hr | head -n 5");
 }
 
+/// Wait until the trace file contains `needle`, or panic with what it holds.
+fn wait_for_trace(log: &Path, needle: &str) {
+    let deadline = Instant::now() + WAIT;
+    let mut trace = String::new();
+    while Instant::now() < deadline {
+        trace = fs::read_to_string(log).unwrap_or_default();
+        if trace.contains(needle) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("timed out waiting for {needle:?} in the trace:\n{trace}");
+}
+
 #[test]
 fn trace_logs_both_sides_when_toma_log_is_set() {
     let env = FakeEnv::new("normal", 30, None);
@@ -379,6 +393,8 @@ fn trace_logs_both_sides_when_toma_log_is_set() {
     zsh.send_str("traced request");
     zsh.send_bytes(b"\r");
     see(&zsh, "[1/3]");
+    // Stats come after the answer: cancel once they are in, however slow the machine is.
+    wait_for_trace(&log, "backend gen=1 Stats(");
     zsh.send_bytes(b"\x1b");
     // That ask was answered, so the cancelled line goes on with what it spent.
     see(&zsh, "✗ cancelled · fake/fast");
