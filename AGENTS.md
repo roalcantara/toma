@@ -54,9 +54,9 @@ mise run gate
 It runs, in order, stopping at the first failure: `cargo nextest run`, `cargo test --doc`, `cargo clippy -D warnings`,
 `cargo build --release`, `hk check --all`, `cargo deny check`, and `cargo doc -D warnings`.
 
-`mise run audit` runs the full CI check suite (adding `HK_PROFILE=release` security checks and `cargo llvm-cov`
-coverage). Release builds inject the version at compile time via `TOMA_VERSION` (`crates/toma/src/version.rs`),
-keeping `Cargo.toml` at `0.0.0`.
+`mise run audit` runs the full CI check suite: the gate's checks through hk's `candidate` and `release` profiles, plus
+coverage, full-history gitleaks and zizmor. Release builds inject the version at compile time via `TOMA_VERSION`
+(`crates/toma/src/version.rs`), keeping `Cargo.toml` at `0.0.0`.
 
 ## Testing expectations
 

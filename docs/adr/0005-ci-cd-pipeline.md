@@ -16,7 +16,7 @@ branch rulesets and risk duplicate releases if tagging failed.
 Add a single GitHub Actions workflow (`.github/workflows/ci.yml`) backed by repository scripts and a locked
 `semantic-release` toolchain in `.github/release/`:
 
-- Run `mise run audit` on Linux (full gate, `HK_PROFILE=release` security checks, and coverage) and `mise run gate` on
+- Run `mise run audit` on Linux (hk's `candidate` and `release` profiles, plus doctests) and `mise run gate` on
   macOS, plus an `install` job verifying `cargo install --path crates/toma --locked` with `TOMA_VERSION=0.0.0-ci`.
   Omit an `msrv` job while `rust-version` (`1.99`) matches the pinned toolchain (`1.99.0`).
 - Build, checksum, unpack, and trial-run (`--version` and `init zsh` with stdin from `/dev/null`) release archives for

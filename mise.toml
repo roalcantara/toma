@@ -70,18 +70,13 @@ run = '''
 '''
 
 [tasks.audit]
-description = "Run full quality gate plus release security checks and coverage"
+description = "Run every check once: the gate's, plus coverage, full-history gitleaks and zizmor"
 run = '''
   #!/usr/bin/env bash
   set -euo pipefail
 
-  cargo nextest run --workspace --locked
   cargo test --doc --workspace --locked # nextest does not run doctests
-  cargo clippy --workspace --all-targets --locked -- -D warnings
-  cargo build --workspace --release --locked
-  HK_PROFILE=release hk check --all
-  RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked
-  cargo llvm-cov nextest --workspace --locked --summary-only
+  hk check --all --profile candidate --profile release
 '''
 
 [tasks.release]
