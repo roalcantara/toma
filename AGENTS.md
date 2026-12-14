@@ -11,6 +11,7 @@ inline at the zsh prompt, with backends chosen in TOML (`fm`, the default, `omp-
   backend events and settings trait). No UI, terminal, or async runtime dependency.
 - `crates/toma/`: binary crate (CLI, config, `omp-json` and `lines` backends, ratatui inline UI on tokio, zsh hook,
   hand-off).
+- `toma.plugin.zsh`: zsh plugin that zimfw sources; loads the installed binary's hook from a cache.
 - `.github/`: GitHub Actions CI/CD workflow, packaging/gate scripts, Dependabot config, and locked `semantic-release`
   toolchain (`.github/release/`).
 - `docs/adr/`: architecture decision records.
@@ -31,7 +32,8 @@ inline at the zsh prompt, with backends chosen in TOML (`fm`, the default, `omp-
 - Every backend subprocess runs with stdin closed (`Stdio::null()`), argv passed as a vector (never via a shell), in
   its own process group, and kills the entire process group on cancel.
 - No process at shell start: `toma init zsh` only defines the widget, its key binding, the `prompt_toma` segment and a
-  `preexec` hook.
+  `preexec` hook. One exception: `toma.plugin.zsh` runs `toma init zsh` once after the binary changes, to refresh its
+  cache ([ADR 0006](docs/adr/0006-zsh-plugin-hook-cache.md)).
 
 ## Naming conventions
 

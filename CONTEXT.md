@@ -25,6 +25,8 @@ before it still says `seal`, `cancel` and `answer line`, and is renamed as it is
   roles.
 - **format**: The protocol spoken by a backend entry: `fm` (Apple's Foundation Models CLI, asked through a JSON
   schema), `omp-json` (structured streaming from `omp`) or `lines` (stdout lines from any CLI model tool).
+- **hook**: The zsh code printed by `toma init zsh`: the widget and what it needs in the shell.
+- **plugin**: `toma.plugin.zsh`, which zimfw sources; it loads the hook from a cache that matches the installed binary.
 - **hand-off**: The structured payload (`outcome`, `buffer`, `backend`, `role`, `model`) written by `toma ask` and read
   by the zsh widget using builtins only.
 - **overlay**: The temporary YAML config file `omp-json` passes to `omp --config` to bind the chosen model and thinking

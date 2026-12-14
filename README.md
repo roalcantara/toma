@@ -19,23 +19,45 @@ alternatives with `Tab`, and seal the command onto your shell line with `Enter` 
 | ------------------ | --------------------------------------------------------------------------------------------- |
 | `crates/toma-core` | Pure domain: session state machine, prompt builder, candidate clean-up, risky check, settings |
 | `crates/toma`      | CLI, config, backends (`omp-json`, `lines`), inline UI, zsh hook and hand-off                 |
+| `toma.plugin.zsh`  | zsh plugin: loads the hook of the installed `toma` from a cache                               |
 
 `toma-core` never depends on `ratatui`, `crossterm`, `tokio`, `tui-textarea`, or `toma`; the `core-purity` hk step
 enforces it. See [CONTEXT.md](CONTEXT.md) for the vocabulary and [docs/adr](docs/adr) for architectural decisions.
 
 ## Getting Started
 
-**Install from source.**
+**1. Install the binary** in one of these ways; both compile it, so they need Rust.
+
+From a Brewfile, at a [released version](https://github.com/roalcantara/toma/releases):
+
+```ruby
+cargo "toma", source: "https://github.com/roalcantara/toma?tag=v0.1.0"
+```
+
+From a clone of this repository:
 
 ```bash
 cargo install --locked --path crates/toma
 ```
 
-Add the hook to `~/.zshrc`:
+Either way `toma --version` prints `0.0.0`: only the release archives carry their version.
+
+**2. Load the hook** in one of these ways, not both.
+
+With [zimfw](https://zimfw.sh), add this to `~/.zimrc` and run `zimfw install`:
+
+```zsh
+zmodule roalcantara/toma
+```
+
+Without a plugin manager, add this to `~/.zshrc`:
 
 ```zsh
 eval "$(toma init zsh)"
 ```
+
+**Update.** Change the tag in the Brewfile, run `brew bundle`, and open a new shell. The plugin refreshes its copy of the
+hook by itself; `zimfw update` updates the plugin, not the binary.
 
 **Keys (defaults, all configurable).**
 

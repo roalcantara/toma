@@ -466,7 +466,8 @@ Catppuccin Mocha, by role (the design system's `tokens.json` has every value and
 - Install: `toma init zsh` defines the widget, the `prompt_toma` segment and a `preexec` hook that clears it (none
   starts a process); `toma setup` prints the one line to add to the user's Powerlevel10k configuration and changes no
   file. The outcome is that segment, drawn by `zle reset-prompt`, never a faked `$?`; in it the `t` is text on its
-  colour, not a picture.
+  colour, not a picture. `toma.plugin.zsh` loads the same hook for zimfw, from a cache it refreshes when the binary
+  changes (ADR 0006).
 - `toma doctor` checks every requirement and prints `✓` or `✗` with the fix: zsh and the widget and segment loaded;
   Ghostty with its keyboard protocol and `macos-option-as-alt`; the p10k line; fm (macOS, Apple Intelligence,
   `fm license --status`, `fm models`); omp on the `PATH` when configured.

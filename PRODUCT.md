@@ -26,11 +26,12 @@ spinner feedback, and trap the flow inside modal pickers instead of the prompt l
 4. **Backends by config.** `fm` (Apple's on-device model, the default) and `omp` ship built in; any CLI model tool
    plugs in through `lines` in TOML without recompiling.
 5. **Zero cost at shell start.** `toma init zsh` only defines the widget, its key, a prompt segment and a `preexec`
-   hook; `toma` starts only when invoked.
+   hook; `toma` starts only when invoked. The plugin loads that hook from a cache, and runs `toma init zsh` only once
+   after the binary changes.
 
 ## Anti-goals
 
-- Running a background daemon or spawning `toma` during shell initialization.
+- Running a background daemon or spawning `toma` during shell initialization, beyond loading its hook.
 - Writing plain-English requests into shell history.
 - Implementing custom provider HTTP clients or routing logic already owned by `omp`.
 - Modifying anything in the shell beyond what `toma init zsh` defines, or editing the user's config files (`toma setup`
