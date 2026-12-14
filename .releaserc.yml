@@ -1,0 +1,54 @@
+branches:
+  - main
+plugins:
+  - - "@semantic-release/commit-analyzer"
+    - preset: conventionalcommits
+      releaseRules:
+        # Pre-1.0 rule: change to major when ready for 1.0.0.
+        - breaking: true
+          release: minor
+        - type: feat
+          release: minor
+        - type: fix
+          release: patch
+        - type: perf
+          release: patch
+  - - "@semantic-release/release-notes-generator"
+    - preset: conventionalcommits
+      presetConfig:
+        types:
+          - type: feat
+            section: Features
+          - type: fix
+            section: Bug Fixes
+          - type: perf
+            section: Performance
+          - type: ref
+            hidden: true
+          - type: refactor
+            hidden: true
+          - type: docs
+            hidden: true
+          - type: chore
+            hidden: true
+          - type: test
+            hidden: true
+          - type: ci
+            hidden: true
+          - type: build
+            hidden: true
+          - type: style
+            hidden: true
+          - type: revert
+            hidden: true
+  - - "@semantic-release/exec"
+    - verifyReleaseCmd: 'test -z "$GITHUB_OUTPUT" || printf "version=%s\n" "${nextRelease.version}" >> "$GITHUB_OUTPUT"'
+  - - "@semantic-release/github"
+    - assets:
+        - path: "dist/*.tar.gz"
+        - path: "dist/*.sha256"
+      successComment: false
+      failComment: false
+      failTitle: false
+      releasedLabels: false
+      labels: false

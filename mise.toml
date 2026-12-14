@@ -69,6 +69,26 @@ run = '''
   RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps --locked
 '''
 
+[tasks.audit]
+description = "Run every check once: the gate's, plus coverage, full-history gitleaks and zizmor"
+run = '''
+  #!/usr/bin/env bash
+  set -euo pipefail
+
+  cargo test --doc --workspace --locked # nextest does not run doctests
+  hk check --all --profile candidate --profile release
+'''
+
+[tasks.release]
+description = "Run semantic-release using the locked toolchain in .github/release"
+run = '''
+  #!/usr/bin/env bash
+  set -euo pipefail
+
+  npm ci --ignore-scripts --prefix .github/release
+  .github/release/node_modules/.bin/semantic-release "$@"
+'''
+
 [tasks.outdated]
 description = "Check for outdated dependencies"
 usage = '''

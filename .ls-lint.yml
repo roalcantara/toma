@@ -16,6 +16,8 @@ ignore:
   - .mise
   - .git
   - .vscode
+  - .github/release/node_modules
+  - dist
   - target
   - tmp
   - crates/toma/tests/fixtures

@@ -1,5 +1,14 @@
 [files]
-extend-exclude = [".mise/", "crates/toma/tests/fixtures/", "crates/toma/src/ui/snapshots/", "target/", "*.lock"]
+extend-exclude = [
+  ".mise/",
+  ".github/release/package-lock.json",
+  ".github/release/node_modules/",
+  "crates/toma/tests/fixtures/",
+  "crates/toma/src/ui/snapshots/",
+  "dist/",
+  "target/",
+  "*.lock",
+]
 
 [default.extend-words]
 # A status of the todo CLI (TODO.md): French for "in progress".

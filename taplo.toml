@@ -1,4 +1,4 @@
-exclude = ["target/**", "crates/toma/tests/fixtures/**"]
+exclude = ["target/**", ".mise/**", "crates/toma/tests/fixtures/**"]
 
 [formatting]
 align_entries = false

@@ -6,11 +6,14 @@
   "exec": { "commands": [{ "command": "shfmt -i {{indent_width}} --apply-ignore", "exts": ["sh", "bash"] }] },
   "excludes": [
     "target/**",
+    "dist/**",
     "tmp/**",
     "crates/toma/tests/fixtures/**",
     "crates/toma/src/ui/snapshots/**",
     "TODO.md",
     ".mise/**",
+    ".github/release/package-lock.json",
+    ".github/release/node_modules/**",
     ".claude/settings.local.json",
     "**/*.lock"
   ],

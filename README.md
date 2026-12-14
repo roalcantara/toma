@@ -74,9 +74,15 @@ directory path, its top-level entry names (≤ 40) and the git branch. No file c
 
 ## Project Structure
 
-Two tracked folders at the root (`crates/` and `docs/`); the `root-layout` hk step rejects unexpected top-level folders.
+Tracked folders at the root (`crates/`, `docs/`, `.github/`, and `.mise/`); the `root-layout` hk step rejects
+unexpected top-level folders.
 
 ```text
+.github/
+  workflows/   GitHub Actions CI/CD workflow
+  release/     locked semantic-release toolchain
+.mise/
+  locks/       locked pipx/npm tool dependencies for mise
 crates/
   toma-core/   pure domain logic (no terminal, async runtime, or UI dependencies)
   toma/        binary, config, backends, inline UI, shell hook and hand-off
@@ -94,11 +100,13 @@ docs/
 
 ## Development Workflow
 
-| Command          | Does                                                     |
-| ---------------- | -------------------------------------------------------- |
-| `mise run setup` | Install tools, fetch crates, and install git hooks       |
-| `mise run gate`  | Run all quality gates in order (`--fast` for inner loop) |
-| `hk check --all` | Run all baseline repository checks                       |
+| Command            | Does                                                                           |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `mise run setup`   | Install tools, fetch crates, and install git hooks                             |
+| `mise run gate`    | Run all quality gates in order (`--fast` for inner loop)                       |
+| `mise run audit`   | Run full gate plus release security checks (`zizmor`, `gitleaks`) and coverage |
+| `mise run release` | Run `semantic-release` using the locked toolchain in `.github/release`         |
+| `hk check --all`   | Run all baseline repository checks                                             |
 
 ## Coding Standards
 

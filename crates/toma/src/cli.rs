@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 
 /// Plain words to an editable shell command, inline at the prompt.
 #[derive(Debug, Parser)]
-#[command(name = "toma", version, about = toma_core::tagline())]
+#[command(name = "toma", version = crate::version::VERSION, about = toma_core::tagline())]
 pub struct Cli {
     /// Subcommand to execute.
     #[command(subcommand)]
