@@ -31,6 +31,7 @@ Rejected:
 ## Consequences
 
 - A normal shell start runs no toma process, fewer than with `eval`. The first shell after the binary changes runs one.
+  While `toma init zsh` fails, or the cache cannot be written, every shell does.
 - Updating toma is a Brewfile change; `zimfw update` only updates the plugin.
 - `eval "$(toma init zsh)"` keeps working for setups without a plugin manager.
 - Moving to a tap changes the Brewfile line and nothing in the plugin.

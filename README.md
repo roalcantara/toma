@@ -50,6 +50,9 @@ With [zimfw](https://zimfw.sh), add this to `~/.zimrc` and run `zimfw install`:
 zmodule roalcantara/toma
 ```
 
+`toma` must be on the `PATH` before zimfw loads (Cargo installs it in `~/.cargo/bin` by default); without it, the plugin
+does nothing.
+
 Without a plugin manager, add this to `~/.zshrc`:
 
 ```zsh

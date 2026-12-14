@@ -82,7 +82,8 @@ Feature: Turn plain English into an editable shell command, inline at the prompt
 
     @safety
     Scenario: Shell start shows nothing and runs nothing
-      Given the toma binary has not changed since the last shell started
+      Given toma is loaded by its zsh plugin
+        And the toma binary has not changed since the last shell started
        When a new shell starts
        Then no toma or omp process runs until the user presses "⌃X⌃X"
         And Lig's popup does not open under the new prompt until the user types
