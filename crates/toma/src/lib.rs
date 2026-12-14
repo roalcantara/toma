@@ -10,3 +10,4 @@ pub mod keys;
 pub mod shell;
 pub mod trace;
 pub mod ui;
+pub mod version;

@@ -11,6 +11,8 @@ inline at the zsh prompt, with backends chosen in TOML (`fm`, the default, `omp-
   backend events and settings trait). No UI, terminal, or async runtime dependency.
 - `crates/toma/`: binary crate (CLI, config, `omp-json` and `lines` backends, ratatui inline UI on tokio, zsh hook,
   hand-off).
+- `.github/`: GitHub Actions CI/CD workflow, packaging/gate scripts, Dependabot config, and locked `semantic-release`
+  toolchain (`.github/release/`).
 - `docs/adr/`: architecture decision records.
 - `PRODUCT.md`: why `toma` exists, users, principles, and anti-goals.
 - `DESIGN.md`: states 0–10 as text frames, exact copy, and styles. Read before any UI change.
@@ -51,6 +53,10 @@ mise run gate
 
 It runs, in order, stopping at the first failure: `cargo nextest run`, `cargo test --doc`, `cargo clippy -D warnings`,
 `cargo build --release`, `hk check --all`, `cargo deny check`, and `cargo doc -D warnings`.
+
+`mise run audit` runs the full CI check suite (adding `HK_PROFILE=release` security checks and `cargo llvm-cov`
+coverage). Release builds inject the version at compile time via `TOMA_VERSION` (`crates/toma/src/version.rs`),
+keeping `Cargo.toml` at `0.0.0`.
 
 ## Testing expectations
 

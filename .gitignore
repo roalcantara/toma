@@ -1,5 +1,9 @@
 /target/
+/dist/
 /tmp/
+
+# Release tooling installed by `mise run release`
+/.github/release/node_modules/
 
 .DS_Store
 
